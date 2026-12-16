@@ -47,3 +47,15 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     assert saved["settings"].up_axis == "+Z"
     assert saved["settings"].scale_factor == "0.01"
     window.close()
+
+
+def test_invalid_scale_is_rejected_before_saving(app, monkeypatch):
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings()))
+    window = MainWindow()
+    window.scale_edit.setText("0")
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: warnings.append(args[1]))
+    monkeypatch.setattr(Settings, "save", lambda self: (_ for _ in ()).throw(AssertionError("must not save")))
+    assert window._save_settings() is False
+    assert warnings == ["Invalid scale"]
+    window.close()
