@@ -24,4 +24,24 @@ jobs:
       - name: Verify desktop UI imports
         run: python -c "from armaforge.ui import MainWindow; print('UI import OK')"
       - name: Run unit and mocked integration tests
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
+
+  blender-runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes blender
+      - name: Install Python test dependencies
+        run: python -m pip install --upgrade numpy pytest
+      - name: Run real Blender OBJ integration test
+        env:
+          BLENDER_EXECUTABLE: /usr/bin/blender
+        run: python -m pytest -q tests/test_blender_runtime.py
