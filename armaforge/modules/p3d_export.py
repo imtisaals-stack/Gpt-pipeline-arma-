@@ -151,6 +151,12 @@ try:
         mass_layer = bm.verts.layers.float.new("a3ob_mass")
     for vertex in bm.verts:
         vertex[mass_layer] = 1.0
+    if abs(bm.calc_volume(signed=True)) <= 1e-9:
+        raise RuntimeError("Geometry LOD convex hull has zero volume; source mesh is degenerate.")
+    if any(not edge.is_manifold for edge in bm.edges):
+        raise RuntimeError("Geometry LOD convex hull is not a closed manifold.")
+    if any(vertex[mass_layer] < 0.001 for vertex in bm.verts):
+        raise RuntimeError("Geometry LOD contains vertices without valid mass.")
     bm.to_mesh(geometry.data)
     geometry.data.update()
 finally:
@@ -209,11 +215,42 @@ imported_lods = [
 if not imported_lods:
     raise RuntimeError("The exported P3D could not be re-imported as a LOD.")
 
+imported_geometry = next(
+    (obj for obj in imported_lods if str(obj.a3ob_properties_object.lod) == "6"),
+    None,
+)
+if imported_geometry is None:
+    raise RuntimeError("Geometry LOD is missing after P3D re-import.")
+
+component_group = imported_geometry.vertex_groups.get("Component01")
+if component_group is None:
+    raise RuntimeError("Geometry LOD lost its Component01 selection during export.")
+
+mass_check = bmesh.new()
+try:
+    mass_check.from_mesh(imported_geometry.data)
+    imported_mass_layer = mass_check.verts.layers.float.get("a3ob_mass")
+    if imported_mass_layer is None:
+        raise RuntimeError("Geometry LOD lost its a3ob_mass data during export.")
+    imported_min_mass = min(
+        (vertex[imported_mass_layer] for vertex in mass_check.verts),
+        default=0.0,
+    )
+    if imported_min_mass < 0.001:
+        raise RuntimeError("Re-imported Geometry LOD contains unweighted vertices.")
+finally:
+    mass_check.free()
+
 metadata = {
     "format": "MLOD",
     "lod_count": len(imported_lods),
     "lod_types": [str(obj.a3ob_properties_object.lod) for obj in imported_lods],
-    "has_geometry_lod": any(str(obj.a3ob_properties_object.lod) == "6" for obj in imported_lods),
+    "has_geometry_lod": True,
+    "geometry_lod_round_trip": {
+        "component_selection": component_group.name,
+        "mass_layer": "a3ob_mass",
+        "minimum_vertex_mass": imported_min_mass,
+    },
     "lod_resolutions": sorted(
         [int(obj.a3ob_properties_object.resolution) for obj in imported_lods]
     ),
