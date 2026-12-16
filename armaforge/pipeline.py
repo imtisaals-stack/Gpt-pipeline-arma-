@@ -30,7 +30,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
     output.mkdir(parents=True, exist_ok=True)
     report_path = output / "pipeline_report.json"
     report = {"started_at": datetime.now(timezone.utc).isoformat(),
-              "input_model": str(model), "status": "running", "stages": {},
+              "input_model": str(model), "scale_factor": float(scale),
+              "status": "running", "stages": {},
               "coordinate_frame": {"forward_axis": forward_axis, "up_axis": up_axis,
                                    "basis_matrix": coordinate_basis.tolist()},
               "limitations": ["No P3D authoring", "Memory points are JSON reference data only",
