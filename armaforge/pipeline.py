@@ -38,7 +38,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
     output.mkdir(parents=True, exist_ok=True)
     report_path = output / "pipeline_report.json"
     limitations = [
-        "No Geometry LOD, Fire Geometry LOD, or Memory LOD generation",
+        "No Fire Geometry LOD or Memory LOD generation",
+        "Geometry LOD uses an automatically generated convex-hull collision proxy and requires in-game fit review",
         "No ODOL binarization",
         "No PBO packaging",
         "No PAA texture conversion",
@@ -92,7 +93,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         check_cancelled()
 
         if p3d_addon_zip:
-            emit("3/4: Editable multi-resolution MLOD visual LOD export")
+            emit("3/4: Editable MLOD Visual and convex-hull Geometry LOD export")
             report["stages"]["p3d_export"] = export_visual_lod(
                 blender_executable, model, output / f"{model.stem}.p3d",
                 p3d_addon_zip, scale=scale,
