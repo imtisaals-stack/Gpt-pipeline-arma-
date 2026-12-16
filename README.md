@@ -12,6 +12,7 @@ Windows desktop workbench for a staged Arma 3 asset-preparation workflow.
 - Optional Arma 3 Object Builder integration that exports an editable MLOD P3D containing one Visual LOD and re-imports it to verify the result.
 - Optional Arma 3 Object Builder integration that exports an editable MLOD P3D containing one Visual LOD and re-imports it to verify the result.
 - JSON region-centroid reference data, segmentation metadata, and starter config.cpp/RVMAT files.
+- Stage-milestone progress reporting, safe-boundary cancellation, and a single-file Windows EXE build with a startup smoke test.
 - Unit tests, mocked integration tests, GUI construction tests, and real Blender OBJ/FBX/P3D integration tests.
 
 ## Explicit limitations
@@ -61,4 +62,15 @@ python -m pytest -q tests/test_p3d_export_runtime.py
 GitHub Actions runs real OBJ, FBX, and MLOD P3D round-trip tests against the official Blender 4.5 LTS build.
 
 ## Build
-Run `build_windows.bat`. It creates a PyInstaller one-folder build for diagnosis. A single-file EXE is deliberately deferred until the Windows runtime and packaging checks are complete. Blender is not bundled.
+
+On Windows, run:
+
+```powershell
+.\\build_windows.bat
+```
+
+This creates and smoke-tests `dist\\GPT-Pipeline-Arma.exe` as a single-file executable. Blender and the optional Arma 3 Object Builder add-on ZIP remain external dependencies and are configured in the application.
+
+The Workbench progress bar reports stage milestones (not continuous per-frame progress). Cancellation is requested at stage boundaries; an active Blender/export process is allowed to finish its current stage before the pipeline stops.
+
+GitHub Actions also builds and smoke-tests the Windows EXE. It attempts to publish a short-lived workflow artifact; GitHub account artifact-storage quota can prevent that upload. If no artifact is attached to the run, build locally with the command above.
