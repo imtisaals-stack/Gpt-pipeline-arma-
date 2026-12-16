@@ -23,6 +23,7 @@ def _write_report(path: Path, report: dict) -> None:
 def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  output_directory: str | Path, scale: float = 1.0,
                  checkpoint: str | None = None,
+                 forward_axis: str = "+Y", up_axis: str = "+Z",
                  log: Callable[[str], None] | None = None) -> dict:
     model, output = Path(model_path), Path(output_directory)
     output.mkdir(parents=True, exist_ok=True)
@@ -42,7 +43,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
             blender_executable, model, output / "mesh_data.npz", scale=scale)
 
         emit("2/3: Point segmentation")
-        segmented = run_segmentation(output / "mesh_data.npz", output, checkpoint)
+        segmented = run_segmentation(output / "mesh_data.npz", output, checkpoint,
+                                     forward_axis=forward_axis, up_axis=up_axis)
         report["stages"]["segmentation"] = {
             key: value for key, value in segmented.items() if key != "memory_points"}
 
