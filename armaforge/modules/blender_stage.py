@@ -96,6 +96,13 @@ def _convert_blender_raw(raw_path: Path, output_npz: Path, metadata_path: Path) 
             vertex_count = struct.unpack("<I", header)[0]
             if vertex_count == 0:
                 raise ValueError("Blender output contains zero vertices.")
+            expected_bytes = 4 + vertex_count * 6 * 4
+            actual_bytes = raw_path.stat().st_size
+            if actual_bytes != expected_bytes:
+                raise ValueError(
+                    f"Raw mesh data is truncated or malformed: expected {expected_bytes} "
+                    f"bytes, found {actual_bytes}."
+                )
             values = np.fromfile(handle, dtype="<f4")
         expected_values = vertex_count * 6
         if values.size != expected_values:
