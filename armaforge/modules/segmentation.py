@@ -227,6 +227,8 @@ def run_segmentation(npz_path: str | Path, output_dir: str | Path,
     metadata = {
         "method": method,
         "point_count": int(len(points)),
+        "source_coordinate_space": "Blender world-space coordinates after imported object transforms",
+        "memory_point_coordinate_space": "Original Blender world-space coordinates",
         "coordinate_frame": frame_metadata,
         "oriented_bounds": {"minimum": minimum.tolist(), "maximum": maximum.tolist()},
         "label_counts": counts,
