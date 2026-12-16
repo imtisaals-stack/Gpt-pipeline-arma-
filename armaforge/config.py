@@ -6,6 +6,8 @@ import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+AXIS_OPTIONS = ("+X", "-X", "+Y", "-Y", "+Z", "-Z")
+
 
 def settings_path() -> Path:
     root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
@@ -19,6 +21,8 @@ class Settings:
     blender_executable: str = ""
     output_directory: str = str(Path.home() / "GptPipelineArmaProjects")
     segmentation_checkpoint: str = ""
+    forward_axis: str = "+Y"
+    up_axis: str = "+Z"
 
     @classmethod
     def load(cls) -> "Settings":
@@ -32,6 +36,10 @@ class Settings:
             defaults = asdict(cls())
             values = {key: data.get(key, value) for key, value in defaults.items()}
             if not all(isinstance(value, str) for value in values.values()):
+                return cls()
+            if values["forward_axis"] not in AXIS_OPTIONS or values["up_axis"] not in AXIS_OPTIONS:
+                return cls()
+            if values["forward_axis"][-1] == values["up_axis"][-1]:
                 return cls()
             return cls(**values)
         except (OSError, ValueError, TypeError):
