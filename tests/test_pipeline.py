@@ -1,0 +1,49 @@
+import json
+
+import numpy as np
+import pytest
+
+from armaforge import pipeline
+
+
+def test_pipeline_runs_all_stages_and_writes_report(tmp_path, monkeypatch):
+    model = tmp_path / "weapon.obj"
+    model.write_text("o weapon\n", encoding="utf-8")
+    output = tmp_path / "output"
+
+    def fake_extract(blender, source, destination, scale=1.0):
+        np.savez(destination, points=np.array([[0, 0, 0], [1, 1, 1]], dtype=np.float32))
+        return {"npz_path": str(destination), "vertex_count": 2}
+
+    def fake_segment(source, destination, checkpoint):
+        return {"method": "test", "point_count": 2, "memory_points": {"trigger": [0, 0, 0]}}
+
+    def fake_export(destination, name, memory):
+        return {"config_cpp": str(destination / "config.cpp")}
+
+    monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
+    monkeypatch.setattr(pipeline, "run_segmentation", fake_segment)
+    monkeypatch.setattr(pipeline, "export_arma_starters", fake_export)
+
+    report = pipeline.run_pipeline(model, "blender.exe", output)
+    saved = json.loads((output / "pipeline_report.json").read_text(encoding="utf-8"))
+    assert report["status"] == "completed_with_limitations"
+    assert saved["status"] == "completed_with_limitations"
+    assert set(report["stages"]) == {"blender", "segmentation", "arma_export"}
+
+
+def test_pipeline_records_failure_without_masking_original_error(tmp_path, monkeypatch):
+    model = tmp_path / "weapon.obj"
+    model.write_text("o weapon\n", encoding="utf-8")
+    output = tmp_path / "output"
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("simulated Blender failure")
+
+    monkeypatch.setattr(pipeline, "extract_mesh", fail)
+    with pytest.raises(RuntimeError, match="simulated Blender failure"):
+        pipeline.run_pipeline(model, "blender.exe", output)
+
+    report = json.loads((output / "pipeline_report.json").read_text(encoding="utf-8"))
+    assert report["status"] == "failed"
+    assert "simulated Blender failure" in report["error"]
