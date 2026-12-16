@@ -31,7 +31,8 @@ def test_pipeline_runs_all_stages_and_writes_report(tmp_path, monkeypatch):
     saved = json.loads((output / "pipeline_report.json").read_text(encoding="utf-8"))
     assert report["status"] == "completed_with_limitations"
     assert saved["status"] == "completed_with_limitations"
-    assert set(report["stages"]) == {"blender", "segmentation", "arma_export"}
+    assert set(report["stages"]) == {"blender", "segmentation", "p3d_export", "arma_export"}
+    assert report["stages"]["p3d_export"]["status"] == "skipped"
 
 
 def test_pipeline_records_failure_without_masking_original_error(tmp_path, monkeypatch):
@@ -66,3 +67,31 @@ def test_pipeline_rejects_invalid_axes_before_blender(tmp_path, monkeypatch):
         pipeline.run_pipeline(model, "blender.exe", output,
                               forward_axis="+Y", up_axis="-Y")
     assert not called["extract"]
+
+
+
+def test_pipeline_runs_optional_p3d_export_when_addon_is_configured(tmp_path, monkeypatch):
+    model = tmp_path / "weapon.obj"
+    model.write_text("o weapon\\n", encoding="utf-8")
+    addon = tmp_path / "Arma3ObjectBuilder.zip"
+    addon.write_bytes(b"zip placeholder")
+    output = tmp_path / "output"
+
+    def fake_extract(blender, source, destination, scale=1.0):
+        np.savez(destination, points=np.array([[0, 0, 0], [1, 1, 1]], dtype=np.float32))
+        return {"npz_path": str(destination), "vertex_count": 2}
+
+    def fake_segment(source, destination, checkpoint, forward_axis="+Y", up_axis="+Z"):
+        return {"method": "test", "point_count": 2, "memory_points": {}}
+
+    def fake_p3d(blender, source, destination, addon_zip, **kwargs):
+        assert addon_zip == addon
+        return {"status": "exported", "format": "MLOD", "p3d_path": str(destination)}
+
+    monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
+    monkeypatch.setattr(pipeline, "run_segmentation", fake_segment)
+    monkeypatch.setattr(pipeline, "export_visual_lod", fake_p3d)
+    monkeypatch.setattr(pipeline, "export_arma_starters", lambda *args: {"starter": True})
+
+    report = pipeline.run_pipeline(model, "blender.exe", output, p3d_addon_zip=addon)
+    assert report["stages"]["p3d_export"]["format"] == "MLOD"
