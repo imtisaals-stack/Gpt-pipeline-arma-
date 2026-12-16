@@ -15,7 +15,9 @@ def test_pipeline_runs_all_stages_and_writes_report(tmp_path, monkeypatch):
         np.savez(destination, points=np.array([[0, 0, 0], [1, 1, 1]], dtype=np.float32))
         return {"npz_path": str(destination), "vertex_count": 2}
 
-    def fake_segment(source, destination, checkpoint):
+    def fake_segment(source, destination, checkpoint, forward_axis="+Y", up_axis="+Z"):
+        assert forward_axis == "-Y"
+        assert up_axis == "+Z"
         return {"method": "test", "point_count": 2, "memory_points": {"trigger": [0, 0, 0]}}
 
     def fake_export(destination, name, memory):
@@ -25,7 +27,7 @@ def test_pipeline_runs_all_stages_and_writes_report(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "run_segmentation", fake_segment)
     monkeypatch.setattr(pipeline, "export_arma_starters", fake_export)
 
-    report = pipeline.run_pipeline(model, "blender.exe", output)
+    report = pipeline.run_pipeline(model, "blender.exe", output, forward_axis="-Y", up_axis="+Z")
     saved = json.loads((output / "pipeline_report.json").read_text(encoding="utf-8"))
     assert report["status"] == "completed_with_limitations"
     assert saved["status"] == "completed_with_limitations"
