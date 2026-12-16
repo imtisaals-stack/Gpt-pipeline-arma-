@@ -129,6 +129,7 @@ def test_export_visual_lod_allows_only_primary_lod(tmp_path, monkeypatch):
         Path(str(output) + ".meta.json").write_text(json.dumps({
             "format": "MLOD", "lod_count": 2,
             "lod_resolutions": [0, 1], "has_geometry_lod": True,
+            "has_fire_geometry_lod": False, "has_memory_lod": False,
             "geometry_lod_round_trip": {
                 "component_selection": "Component01",
                 "mass_layer": "a3ob_mass",
