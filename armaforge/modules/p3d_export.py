@@ -108,6 +108,17 @@ for lod_index, ratio in enumerate(visual_lod_ratios, start=1):
     lod_props.resolution = 2 ** lod_index
     lod_objects.append(lod_object)
 
+# Capture generated LOD metadata before the round-trip import replaces the
+# scene objects. Blender invalidates references to deleted Object datablocks.
+generated_visual_lods = [
+    {
+        "resolution": int(obj.a3ob_properties_object.resolution),
+        "vertex_count": len(obj.data.vertices),
+        "polygon_count": len(obj.data.polygons),
+    }
+    for obj in lod_objects
+]
+
 export_result = bpy.ops.a3ob.export_p3d(
     filepath=output_path,
     validate_meshes=True,
@@ -145,14 +156,7 @@ metadata = {
     "lod_resolutions": sorted(
         [int(obj.a3ob_properties_object.resolution) for obj in imported_lods]
     ),
-    "generated_visual_lods": [
-        {
-            "resolution": int(obj.a3ob_properties_object.resolution),
-            "vertex_count": len(obj.data.vertices),
-            "polygon_count": len(obj.data.polygons),
-        }
-        for obj in lod_objects
-    ],
+    "generated_visual_lods": generated_visual_lods,
     "source_model": model_path,
     "source_mesh_objects": len(mesh_objects),
     "source_vertex_count": vertex_count,
