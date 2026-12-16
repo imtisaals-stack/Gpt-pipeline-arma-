@@ -25,7 +25,9 @@ def test_pipeline_exports_and_reimports_visual_lod_mlod(tmp_path):
     assert output.is_file()
     assert output.read_bytes()[:4] == b"MLOD"
     assert result["format"] == "MLOD"
-    assert result["lod_count"] == 1
+    assert result["lod_count"] == 3
+    assert result["metadata"]["lod_resolutions"] == [1, 2, 4]
+    assert len(result["metadata"]["generated_visual_lods"]) == 3
     assert result["metadata"]["round_trip_validated"] is True
     assert result["metadata"]["scale_factor"] == 0.01
     assert result["metadata"]["coordinate_frame"]["target_forward_axis"] == "+Y"
