@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 import sys
 from pathlib import Path
@@ -7,7 +8,7 @@ from threading import Event
 
 from PySide6.QtCore import QObject, QThread, Signal
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QComboBox, QFormLayout, QHBoxLayout, QLabel,
+    QApplication, QFileDialog, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel,
     QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
     QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
@@ -42,6 +43,8 @@ class Worker(QObject):
                 up_axis=self.settings.up_axis,
                 scale=float(self.settings.scale_factor),
                 geometry_total_mass=float(self.settings.geometry_mass_kg),
+                generate_fire_geometry=self.settings.fire_geometry_enabled == "true",
+                memory_points=json.loads(self.settings.memory_points_json),
                 p3d_addon_zip=self.settings.p3d_addon_zip or None,
                 log=self.log.emit,
                 progress=self.progress.emit,
@@ -141,6 +144,17 @@ class MainWindow(QMainWindow):
         self.geometry_mass_edit = QLineEdit(self.settings.geometry_mass_kg)
         form.addRow("Geometry LOD total mass (kg)", self.geometry_mass_edit)
 
+        self.fire_geometry_check = QCheckBox("Generate Fire Geometry convex-hull proxy")
+        self.fire_geometry_check.setChecked(self.settings.fire_geometry_enabled == "true")
+        form.addRow("Fire Geometry", self.fire_geometry_check)
+        form.addRow(QLabel("Fire Geometry is a coarse single-hull hitbox starter. Inspect and refine it in Object Builder before gameplay use."))
+
+        self.memory_points_edit = QPlainTextEdit()
+        self.memory_points_edit.setPlainText(self.settings.memory_points_json)
+        self.memory_points_edit.setMaximumBlockCount(200)
+        form.addRow("Memory LOD points (JSON)", self.memory_points_edit)
+        form.addRow(QLabel('Use {"muzzle":[x,y,z]} or {"axis":[[x1,y1,z1],[x2,y2,z2]]}. Coordinates use the source model axes and units.'))
+
         self.p3d_addon_edit = QLineEdit(self.settings.p3d_addon_zip)
         browse_p3d_addon = QPushButton("Browse")
         browse_p3d_addon.clicked.connect(self._choose_p3d_addon)
@@ -195,6 +209,8 @@ class MainWindow(QMainWindow):
             scale_factor=self.scale_edit.text().strip(),
             p3d_addon_zip=self.p3d_addon_edit.text().strip(),
             geometry_mass_kg=self.geometry_mass_edit.text().strip(),
+            fire_geometry_enabled="true" if self.fire_geometry_check.isChecked() else "false",
+            memory_points_json=self.memory_points_edit.toPlainText().strip() or "{}",
         )
         try:
             scale_value = float(candidate.scale_factor)
@@ -220,6 +236,15 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Invalid Geometry mass", "Geometry LOD total mass must be finite and at least 0.001 kg.")
             return False
         candidate.geometry_mass_kg = str(geometry_mass)
+        try:
+            memory_points = json.loads(candidate.memory_points_json)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Invalid Memory LOD JSON", f"Memory LOD points must be valid JSON: {exc}")
+            return False
+        if not isinstance(memory_points, dict):
+            QMessageBox.warning(self, "Invalid Memory LOD JSON", "Memory LOD points must be a JSON object mapping selection names to coordinates.")
+            return False
+        candidate.memory_points_json = json.dumps(memory_points, separators=(",", ":"))
         if candidate.forward_axis[-1] == candidate.up_axis[-1]:
             QMessageBox.warning(
                 self, "Invalid coordinate frame",
