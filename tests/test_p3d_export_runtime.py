@@ -34,6 +34,7 @@ def test_pipeline_exports_and_reimports_visual_lod_mlod(tmp_path):
     assert result["metadata"]["geometry_lod_round_trip"]["component_selection"].lower() == "component01"
     assert result["metadata"]["geometry_lod_round_trip"]["mass_layer"] == "a3ob_mass"
     assert result["metadata"]["geometry_lod_round_trip"]["minimum_vertex_mass"] >= 0.001
+    assert result["metadata"]["geometry_lod_round_trip"]["total_mass_kg"] == pytest.approx(1.0, rel=0.02)
     assert len(result["metadata"]["generated_visual_lods"]) == 3
     assert result["metadata"]["round_trip_validated"] is True
     assert result["metadata"]["scale_factor"] == 0.01
