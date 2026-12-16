@@ -34,6 +34,7 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     window.checkpoint_edit.setText(str(tmp_path / "weights.pt"))
     window.forward_axis_combo.setCurrentText("-Y")
     window.up_axis_combo.setCurrentText("+Z")
+    window.scale_edit.setText("0.01")
     saved = {}
     monkeypatch.setattr(Settings, "save", lambda self: saved.setdefault("settings", self) and tmp_path / "settings.json")
     monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: QMessageBox.Ok)
@@ -44,4 +45,5 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     assert saved["settings"].segmentation_checkpoint == str(tmp_path / "weights.pt")
     assert saved["settings"].forward_axis == "-Y"
     assert saved["settings"].up_axis == "+Z"
+    assert saved["settings"].scale_factor == "0.01"
     window.close()
