@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(
 
 
 def test_pipeline_exports_and_reimports_visual_lod_mlod(tmp_path):
-    fixture = Path(__file__).parent / "fixtures" / "simple_triangle.obj"
+    fixture = Path(__file__).parent / "fixtures" / "simple_tetrahedron.obj"
     output = tmp_path / "triangle.p3d"
     result = export_visual_lod(
         BLENDER, fixture, output, ADDON_ZIP,
@@ -25,8 +25,12 @@ def test_pipeline_exports_and_reimports_visual_lod_mlod(tmp_path):
     assert output.is_file()
     assert output.read_bytes()[:4] == b"MLOD"
     assert result["format"] == "MLOD"
-    assert result["lod_count"] == 3
-    assert result["metadata"]["lod_resolutions"] == [1, 2, 4]
+    assert result["lod_count"] == 4
+    assert result["metadata"]["lod_types"].count("6") == 1
+    assert result["metadata"]["has_geometry_lod"] is True
+    assert result["metadata"]["lod_resolutions"] == [0, 1, 2, 4]
+    assert result["metadata"]["generated_geometry_lod"]["component_selection"] == "Component01"
+    assert result["metadata"]["generated_geometry_lod"]["mass_layer"] == "a3ob_mass"
     assert len(result["metadata"]["generated_visual_lods"]) == 3
     assert result["metadata"]["round_trip_validated"] is True
     assert result["metadata"]["scale_factor"] == 0.01
