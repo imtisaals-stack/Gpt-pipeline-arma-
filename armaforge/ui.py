@@ -271,7 +271,7 @@ class MainWindow(QMainWindow):
 
     def _update_progress(self, value: int):
         self.progress_bar.setValue(value)
-        self.status_label.setText(f"Pipeline progress: {value}%")
+        self.status_label.setText(f"Stage milestone: {value}%")
 
     def _cancel(self):
         if self.worker:
@@ -294,6 +294,16 @@ class MainWindow(QMainWindow):
     def _cancelled(self, message):
         self.status_label.setText("Cancelled after current stage")
         self.log_view.appendPlainText(message)
+
+    def closeEvent(self, event):
+        if self.thread and self.thread.isRunning():
+            self._cancel()
+            self.status_label.setText(
+                "Close requested; waiting for the current stage to finish."
+            )
+            event.ignore()
+            return
+        event.accept()
 
     def _cleanup(self):
         self.run_button.setEnabled(True)
