@@ -4,16 +4,16 @@ Windows desktop workbench for a staged Arma 3 asset-preparation workflow.
 
 ## Current scope
 - PySide6 Essentials desktop GUI with Workbench and External Tools settings.
-- Persistent, user-configurable Blender executable and output paths.
+- Persistent, user-configurable Blender executable, output paths, model forward/up axes, and unit scale factor.
 - Blender background import of OBJ/FBX and world-space vertex/normal extraction.
 - Blender-to-application mesh transfer uses a compact binary interchange file; NumPy is required only by the main application, not Blender's bundled Python.
 - Output NPZ validation, subprocess timeout/error handling, and pipeline failure reports.
-- Coarse heuristic point labels, with optional PyTorch checkpoint support.
-- JSON memory-point *reference data* and starter config.cpp/RVMAT files.
+- Coordinate-frame-aware spatial region labels, with optional PyTorch checkpoint support; axis mapping and scale are configurable in the UI.
+- JSON region-centroid reference data, segmentation metadata, and starter config.cpp/RVMAT files.
 - Unit tests, mocked integration tests, GUI construction tests, and real Blender OBJ/FBX integration tests.
 
 ## Explicit limitations
-This version does **not** generate a valid Arma P3D, create a memory LOD, build a PBO, or convert textures to PAA. Memory points are exported as JSON only. The PAA-to-PNG project integration is deferred until its interface is provided. The default segmentation is heuristic, not trained AI. OBJ and FBX import are tested, but that does not validate Arma toolchain output.
+This version does **not** generate a valid Arma P3D, create a memory LOD, build a PBO, or convert textures to PAA. Memory points are exported as JSON only. The PAA-to-PNG project integration is deferred until its interface is provided. The default segmentation is heuristic, not trained AI. It assumes +Y forward and +Z up by default, but both axes can be changed under External Tools. The model scale factor defaults to 1.0; use 0.01 when converting centimetre-sized source coordinates to metres. Region centroids remain in the original Blender world-space coordinates. OBJ and FBX import are tested, but that does not validate Arma toolchain output.
 
 Blender is an external dependency and must be installed separately. Its executable path is configurable in the application and can be left blank until you configure it.
 
