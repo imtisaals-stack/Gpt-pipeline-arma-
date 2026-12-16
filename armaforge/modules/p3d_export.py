@@ -385,7 +385,7 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
     geometry_validation = metadata.get("geometry_lod_round_trip", {})
     if not metadata.get("has_geometry_lod"):
         raise RuntimeError("P3D export did not retain the Geometry LOD.")
-    if (geometry_validation.get("component_selection") != "Component01"
+    if (str(geometry_validation.get("component_selection", "")).lower() != "component01"
             or geometry_validation.get("mass_layer") != "a3ob_mass"
             or geometry_validation.get("minimum_vertex_mass", 0) < 0.001):
         raise RuntimeError("P3D Geometry LOD failed component or vertex-mass round-trip validation.")
