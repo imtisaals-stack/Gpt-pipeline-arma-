@@ -36,7 +36,7 @@ def test_real_blender_exports_and_reimports_fbx(tmp_path):
         "bpy.ops.mesh.primitive_cube_add(size=2)\n"
         "if not hasattr(bpy.ops.export_scene, 'fbx'):\n"
         "    raise RuntimeError('FBX export operator is unavailable in this Blender build.')\n"
-        f"bpy.ops.export_scene.fbx(filepath={json.dumps(str(fbx_path))}, use_selection=True)\n",
+        f"bpy.ops.export_scene.fbx(filepath={json.dumps(str(fbx_path))})\n",
         encoding="utf-8",
     )
     created = subprocess.run(
