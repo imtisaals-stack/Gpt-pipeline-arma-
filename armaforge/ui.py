@@ -28,6 +28,7 @@ class Worker(QObject):
                 forward_axis=self.settings.forward_axis,
                 up_axis=self.settings.up_axis,
                 scale=float(self.settings.scale_factor),
+                p3d_addon_zip=self.settings.p3d_addon_zip or None,
                 log=self.log.emit)
             self.succeeded.emit(result)
         except Exception as exc:
@@ -102,7 +103,16 @@ class MainWindow(QMainWindow):
 
         self.scale_edit = QLineEdit(self.settings.scale_factor)
         form.addRow("Model scale factor", self.scale_edit)
+
+        self.p3d_addon_edit = QLineEdit(self.settings.p3d_addon_zip)
+        browse_p3d_addon = QPushButton("Browse")
+        browse_p3d_addon.clicked.connect(self._choose_p3d_addon)
+        p3d_addon_row = QHBoxLayout()
+        p3d_addon_row.addWidget(self.p3d_addon_edit, 1)
+        p3d_addon_row.addWidget(browse_p3d_addon)
+        form.addRow("Arma 3 Object Builder ZIP", p3d_addon_row)
         form.addRow(QLabel("Use 1.0 for unchanged units; use 0.01 for centimetres to metres."))
+        form.addRow(QLabel("Optional: set the Arma 3 Object Builder add-on ZIP to enable editable MLOD P3D export."))
 
         save = QPushButton("Save settings")
         save.clicked.connect(self._save_settings)
@@ -128,6 +138,14 @@ class MainWindow(QMainWindow):
         if path:
             self.output_edit.setText(path)
 
+    def _choose_p3d_addon(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose Arma 3 Object Builder add-on ZIP", "",
+            "ZIP archives (*.zip)"
+        )
+        if path:
+            self.p3d_addon_edit.setText(path)
+
     def _save_settings(self) -> bool:
         candidate = Settings(
             blender_executable=self.blender_edit.text().strip(),
@@ -135,7 +153,8 @@ class MainWindow(QMainWindow):
             segmentation_checkpoint=self.checkpoint_edit.text().strip(),
             forward_axis=self.forward_axis_combo.currentText(),
             up_axis=self.up_axis_combo.currentText(),
-            scale_factor=self.scale_edit.text().strip())
+            scale_factor=self.scale_edit.text().strip(),
+            p3d_addon_zip=self.p3d_addon_edit.text().strip())
         try:
             scale_value = float(candidate.scale_factor)
         except ValueError:
