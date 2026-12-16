@@ -1,0 +1,32 @@
+import json
+
+from armaforge.config import Settings
+
+
+def test_settings_round_trip(tmp_path, monkeypatch):
+    target = tmp_path / "settings.json"
+    monkeypatch.setattr("armaforge.config.settings_path", lambda: target)
+    settings = Settings("C:/Blender/blender.exe", "D:/Projects", "D:/model.pt")
+    settings.save()
+    assert Settings.load() == settings
+
+
+def test_missing_settings_returns_defaults(tmp_path, monkeypatch):
+    monkeypatch.setattr("armaforge.config.settings_path", lambda: tmp_path / "missing.json")
+    assert Settings.load() == Settings()
+
+
+def test_corrupt_or_wrong_shape_settings_returns_defaults(tmp_path, monkeypatch):
+    target = tmp_path / "settings.json"
+    monkeypatch.setattr("armaforge.config.settings_path", lambda: target)
+    target.write_text("{broken", encoding="utf-8")
+    assert Settings.load() == Settings()
+    target.write_text(json.dumps(["not", "an", "object"]), encoding="utf-8")
+    assert Settings.load() == Settings()
+
+
+def test_invalid_setting_types_return_defaults(tmp_path, monkeypatch):
+    target = tmp_path / "settings.json"
+    monkeypatch.setattr("armaforge.config.settings_path", lambda: target)
+    target.write_text(json.dumps({"output_directory": 123}), encoding="utf-8")
+    assert Settings.load() == Settings()
