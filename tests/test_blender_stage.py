@@ -25,7 +25,8 @@ def test_script_quotes_paths_and_uses_safe_normal_transform(tmp_path):
     model = tmp_path / 'model "quoted".obj'
     output = tmp_path / "mesh.npz"
     script = _make_script(model, output, 0.01)
-    assert str(model.resolve()).replace('"', '\\"') in script
+    import json
+    assert f"model_path = {json.dumps(str(model.resolve()))}" in script
     assert "inverted().transposed()" in script
     assert "0.01" in script
 
