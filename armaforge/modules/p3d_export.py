@@ -13,7 +13,7 @@ P3D_EXPORT_SCRIPT = r'''
 import bpy
 import bmesh
 import json
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 model_path = __MODEL_PATH__
 output_path = __OUTPUT_PATH__
@@ -21,6 +21,8 @@ addon_zip = __ADDON_ZIP__
 scale_factor = __SCALE_FACTOR__
 visual_lod_ratios = __VISUAL_LOD_RATIOS__
 geometry_total_mass = __GEOMETRY_TOTAL_MASS__
+generate_fire_geometry = __GENERATE_FIRE_GEOMETRY__
+memory_points = __MEMORY_POINTS__
 basis = Matrix(__BASIS_MATRIX__).transposed()
 
 install_result = bpy.ops.preferences.addon_install(filepath=addon_zip, overwrite=True)
@@ -169,6 +171,47 @@ geometry_props.is_a3_lod = True
 geometry_props.lod = "6"
 geometry_props.resolution = 0
 
+
+# Optional Fire Geometry: a single convex-hull hitbox proxy. This is deliberately
+# opt-in because a single hull cannot represent openings or separate components.
+fire_geometry = None
+if generate_fire_geometry:
+    fire_geometry = geometry.copy()
+    fire_geometry.data = geometry.data.copy()
+    fire_geometry.name = "FireGeometryLOD"
+    fire_geometry.data.name = "FireGeometryLODMesh"
+    bpy.context.collection.objects.link(fire_geometry)
+    fire_props = fire_geometry.a3ob_properties_object
+    fire_props.is_a3_lod = True
+    fire_props.lod = "15"
+    fire_props.resolution = 0
+
+# Optional Memory LOD: each key is an Arma selection name. Values are one
+# coordinate [x,y,z] or a list of coordinates for axes / multi-point markers.
+memory_object = None
+memory_groups = []
+if memory_points:
+    memory_vertices = []
+    for point_name, point_list in memory_points.items():
+        indices = []
+        for point in point_list:
+            indices.append(len(memory_vertices))
+            memory_vertices.append((basis @ Vector(point)) * scale_factor)
+        memory_groups.append((point_name, indices))
+
+    memory_mesh = bpy.data.meshes.new("MemoryLODMesh")
+    memory_mesh.from_pydata(memory_vertices, [], [])
+    memory_mesh.update()
+    memory_object = bpy.data.objects.new("MemoryLOD", memory_mesh)
+    bpy.context.collection.objects.link(memory_object)
+    memory_props = memory_object.a3ob_properties_object
+    memory_props.is_a3_lod = True
+    memory_props.lod = "9"
+    memory_props.resolution = 0
+    for point_name, indices in memory_groups:
+        group = memory_object.vertex_groups.new(name=point_name)
+        group.add(indices, 1.0, "REPLACE")
+
 # Capture generated LOD metadata before the round-trip import replaces the
 # scene objects. Blender invalidates references to deleted Object datablocks.
 generated_visual_lods = [
@@ -187,6 +230,23 @@ generated_geometry_lod = {
     "total_mass_kg": geometry_total_mass,
     "mass_per_vertex": mass_per_vertex,
 }
+generated_fire_geometry = None
+if fire_geometry is not None:
+    generated_fire_geometry = {
+        "lod": "15",
+        "vertex_count": len(fire_geometry.data.vertices),
+        "polygon_count": len(fire_geometry.data.polygons),
+        "component_selection": "Component01",
+        "method": "single convex-hull hitbox proxy",
+    }
+generated_memory_lod = None
+if memory_object is not None:
+    generated_memory_lod = {
+        "lod": "9",
+        "point_count": len(memory_object.data.vertices),
+        "selection_names": [name for name, _ in memory_groups],
+        "selection_count": len(memory_groups),
+    }
 
 export_result = bpy.ops.a3ob.export_p3d(
     filepath=output_path,
@@ -224,6 +284,32 @@ imported_geometry = next(
 )
 if imported_geometry is None:
     raise RuntimeError("Geometry LOD is missing after P3D re-import.")
+
+
+imported_fire = next(
+    (obj for obj in imported_lods if str(obj.a3ob_properties_object.lod) == "15"),
+    None,
+)
+if generate_fire_geometry and imported_fire is None:
+    raise RuntimeError("Fire Geometry LOD is missing after P3D re-import.")
+if imported_fire is not None and not any(
+    group.name.lower() == "component01" for group in imported_fire.vertex_groups
+):
+    raise RuntimeError("Fire Geometry LOD lost its Component01 selection.")
+
+imported_memory = next(
+    (obj for obj in imported_lods if str(obj.a3ob_properties_object.lod) == "9"),
+    None,
+)
+if memory_points and imported_memory is None:
+    raise RuntimeError("Memory LOD is missing after P3D re-import.")
+if imported_memory is not None:
+    if len(imported_memory.data.edges) or len(imported_memory.data.polygons):
+        raise RuntimeError("Memory LOD is not a point cloud after P3D re-import.")
+    imported_memory_names = {group.name.lower() for group in imported_memory.vertex_groups}
+    missing_memory_names = [name for name in memory_points if name.lower() not in imported_memory_names]
+    if missing_memory_names:
+        raise RuntimeError("Memory LOD lost selections: " + ", ".join(missing_memory_names))
 
 component_group = next(
     (group for group in imported_geometry.vertex_groups if group.name.lower() == "component01"),
@@ -265,6 +351,10 @@ metadata = {
     ),
     "generated_visual_lods": generated_visual_lods,
     "generated_geometry_lod": generated_geometry_lod,
+    "has_fire_geometry_lod": imported_fire is not None,
+    "generated_fire_geometry_lod": generated_fire_geometry,
+    "has_memory_lod": imported_memory is not None,
+    "generated_memory_lod": generated_memory_lod,
     "source_model": model_path,
     "source_mesh_objects": len(mesh_objects),
     "source_vertex_count": vertex_count,
@@ -284,7 +374,8 @@ metadata = {
     "limitations": [
         "Visual LOD only",
         "Geometry LOD is a convex-hull collision proxy; review scale and collision fit",
-        "No Fire Geometry or Memory LOD",
+        "Fire Geometry, when enabled, is a single convex-hull proxy and needs manual hitbox refinement",
+        "Memory LOD points are user-supplied coordinates; placement and selection names need model-specific review",
         "No binarization to ODOL",
         "Imported materials may still need Arma texture and RVMAT configuration",
     ],
@@ -298,7 +389,9 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
                  basis: list[list[float]], scale: float,
                  forward_axis: str, up_axis: str,
                  visual_lod_ratios: tuple[float, ...] = (0.5, 0.25),
-                 geometry_total_mass: float = 1.0) -> str:
+                 geometry_total_mass: float = 1.0,
+                 generate_fire_geometry: bool = False,
+                 memory_points: dict | None = None) -> str:
     return (P3D_EXPORT_SCRIPT
             .replace("__MODEL_PATH__", json.dumps(str(model.resolve())))
             .replace("__OUTPUT_PATH__", json.dumps(str(output.resolve())))
@@ -306,6 +399,8 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
             .replace("__SCALE_FACTOR__", repr(float(scale)))
             .replace("__VISUAL_LOD_RATIOS__", json.dumps(list(visual_lod_ratios)))
             .replace("__GEOMETRY_TOTAL_MASS__", repr(float(geometry_total_mass)))
+            .replace("__GENERATE_FIRE_GEOMETRY__", repr(bool(generate_fire_geometry)))
+            .replace("__MEMORY_POINTS__", json.dumps(memory_points or {}))
             .replace("__BASIS_MATRIX__", json.dumps(basis))
             .replace("__FORWARD_AXIS__", json.dumps(forward_axis))
             .replace("__UP_AXIS__", json.dumps(up_axis)))
@@ -316,7 +411,9 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
                       scale: float = 1.0, forward_axis: str = "+Y",
                       up_axis: str = "+Z", timeout: int = 600,
                       visual_lod_ratios: tuple[float, ...] = (0.5, 0.25),
-                      geometry_total_mass: float = 1.0) -> dict:
+                      geometry_total_mass: float = 1.0,
+                      generate_fire_geometry: bool = False,
+                      memory_points: dict | None = None) -> dict:
     blender, model, output, addon = (
         Path(blender_executable), Path(model_path), Path(output_p3d), Path(addon_zip)
     )
@@ -339,6 +436,33 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
     if not isinstance(timeout, (int, float)) or not math.isfinite(float(timeout)) or timeout <= 0:
         raise ValueError("Timeout must be a finite positive number.")
 
+
+    if not isinstance(generate_fire_geometry, bool):
+        raise ValueError("Fire Geometry generation flag must be a boolean.")
+    normalized_memory_points = {}
+    if memory_points is not None:
+        if not isinstance(memory_points, dict):
+            raise ValueError("Memory LOD points must be a JSON object of selection names to coordinates.")
+        for name, values in memory_points.items():
+            if not isinstance(name, str) or not name or not name.isascii():
+                raise ValueError("Memory LOD selection names must be non-empty ASCII strings.")
+            if len(name) > 63:
+                raise ValueError(f"Memory LOD selection name is too long: {name}")
+            point_list = values
+            if isinstance(point_list, (tuple, list)) and len(point_list) == 3 and all(
+                isinstance(value, (int, float)) and not isinstance(value, bool) for value in point_list
+            ):
+                point_list = [point_list]
+            if not isinstance(point_list, (tuple, list)) or not point_list:
+                raise ValueError(f"Memory LOD selection '{name}' must contain at least one 3D point.")
+            normalized = []
+            for point in point_list:
+                if (not isinstance(point, (tuple, list)) or len(point) != 3
+                        or any(isinstance(value, bool) or not isinstance(value, (int, float))
+                               or not math.isfinite(float(value)) for value in point)):
+                    raise ValueError(f"Memory LOD selection '{name}' contains an invalid 3D coordinate.")
+                normalized.append([float(value) for value in point])
+            normalized_memory_points[name] = normalized
     if not isinstance(visual_lod_ratios, (tuple, list)):
         raise ValueError("Visual LOD ratios must be a tuple or list of numbers.")
     ratios = [float(value) for value in visual_lod_ratios]
@@ -356,7 +480,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
         script = Path(temp) / "export_visual_lod.py"
         script.write_text(
             _make_script(model, output, addon, basis, scale, forward_axis, up_axis,
-                         tuple(ratios), geometry_total_mass),
+                         tuple(ratios), geometry_total_mass,
+                         generate_fire_geometry, normalized_memory_points),
             encoding="utf-8",
         )
         command = [
@@ -404,6 +529,10 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
             or geometry_validation.get("minimum_vertex_mass", 0) < 0.001
             or abs(geometry_validation.get("total_mass_kg", 0) - geometry_total_mass) > max(0.001, geometry_total_mass * 0.02)):
         raise RuntimeError("P3D Geometry LOD failed component or vertex-mass round-trip validation.")
+    if metadata.get("has_fire_geometry_lod") is not bool(generate_fire_geometry):
+        raise RuntimeError("Fire Geometry LOD presence does not match the requested setting.")
+    if metadata.get("has_memory_lod") is not bool(bool(normalized_memory_points)):
+        raise RuntimeError("Memory LOD presence does not match the supplied memory points.")
     return {
         "status": "exported",
         "format": "MLOD",
