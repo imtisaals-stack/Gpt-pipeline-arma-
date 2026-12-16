@@ -7,6 +7,7 @@ from typing import Callable
 
 from armaforge.modules.arma_export import export_arma_starters
 from armaforge.modules.blender_stage import extract_mesh
+from armaforge.modules.p3d_export import export_visual_lod
 from armaforge.modules.segmentation import build_coordinate_frame, run_segmentation
 
 
@@ -24,39 +25,68 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  output_directory: str | Path, scale: float = 1.0,
                  checkpoint: str | None = None,
                  forward_axis: str = "+Y", up_axis: str = "+Z",
+                 p3d_addon_zip: str | Path | None = None,
                  log: Callable[[str], None] | None = None) -> dict:
     model, output = Path(model_path), Path(output_directory)
     coordinate_basis = build_coordinate_frame(forward_axis, up_axis)
     output.mkdir(parents=True, exist_ok=True)
     report_path = output / "pipeline_report.json"
-    report = {"started_at": datetime.now(timezone.utc).isoformat(),
-              "input_model": str(model), "scale_factor": float(scale),
-              "status": "running", "stages": {},
-              "coordinate_frame": {"forward_axis": forward_axis, "up_axis": up_axis,
-                                   "basis_matrix": coordinate_basis.tolist()},
-              "limitations": ["No P3D authoring", "Memory points are JSON reference data only",
-                              "No PAA conversion or PBO packaging"]}
+    limitations = [
+        "No Geometry LOD, Fire Geometry LOD, or Memory LOD generation",
+        "No ODOL binarization",
+        "No PBO packaging",
+        "No PAA texture conversion",
+        "Heuristic region labels are not semantic weapon-part recognition",
+    ]
+    report = {
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "input_model": str(model),
+        "scale_factor": float(scale),
+        "status": "running",
+        "stages": {},
+        "coordinate_frame": {
+            "forward_axis": forward_axis,
+            "up_axis": up_axis,
+            "basis_matrix": coordinate_basis.tolist(),
+        },
+        "limitations": limitations,
+    }
 
     def emit(message: str):
         if log:
             log(message)
 
     try:
-        emit("1/3: Blender import and mesh extraction")
+        emit("1/4: Blender import and mesh extraction")
         report["stages"]["blender"] = extract_mesh(
             blender_executable, model, output / "mesh_data.npz", scale=scale)
 
-        emit("2/3: Point segmentation")
-        segmented = run_segmentation(output / "mesh_data.npz", output, checkpoint,
-                                     forward_axis=forward_axis, up_axis=up_axis)
+        emit("2/4: Coordinate-aware point segmentation")
+        segmented = run_segmentation(
+            output / "mesh_data.npz", output, checkpoint,
+            forward_axis=forward_axis, up_axis=up_axis)
         report["stages"]["segmentation"] = {
             key: value for key, value in segmented.items() if key != "memory_points"}
 
-        emit("3/3: Arma starter-file export")
+        if p3d_addon_zip:
+            emit("3/4: Editable MLOD visual LOD export")
+            report["stages"]["p3d_export"] = export_visual_lod(
+                blender_executable, model, output / f"{model.stem}.p3d",
+                p3d_addon_zip, scale=scale,
+                forward_axis=forward_axis, up_axis=up_axis)
+        else:
+            emit("3/4: P3D export skipped (Arma 3 Object Builder ZIP not configured)")
+            report["stages"]["p3d_export"] = {
+                "status": "skipped",
+                "reason": "Configure the Arma 3 Object Builder add-on ZIP in External Tools.",
+            }
+            report["limitations"].append("MLOD P3D export skipped because no add-on ZIP was configured.")
+
+        emit("4/4: Arma starter config and material reference export")
         report["stages"]["arma_export"] = export_arma_starters(
             output, model.stem, segmented["memory_points"])
         report["status"] = "completed_with_limitations"
-        emit("Pipeline finished. Inspect generated files and report.")
+        emit("Pipeline finished. Inspect generated files and the pipeline report.")
         return report
     except Exception as exc:
         report["status"] = "failed"
@@ -68,7 +98,6 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         try:
             _write_report(report_path, report)
         except RuntimeError as report_error:
-            # Preserve the original stage exception rather than masking it.
             if report["status"] != "failed":
                 raise
             report["report_write_error"] = str(report_error)
