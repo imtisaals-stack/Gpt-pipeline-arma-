@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -21,17 +22,37 @@ class Settings:
 
     @classmethod
     def load(cls) -> "Settings":
-        path = settings_path()
-        if not path.exists():
-            return cls()
         try:
+            path = settings_path()
+            if not path.exists():
+                return cls()
             data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                return cls()
             defaults = asdict(cls())
-            return cls(**{key: data.get(key, value) for key, value in defaults.items()})
+            values = {key: data.get(key, value) for key, value in defaults.items()}
+            if not all(isinstance(value, str) for value in values.values()):
+                return cls()
+            return cls(**values)
         except (OSError, ValueError, TypeError):
             return cls()
 
     def save(self) -> Path:
         path = settings_path()
-        path.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
+        payload = json.dumps(asdict(self), indent=2)
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=path.parent,
+                prefix=path.name + ".", suffix=".tmp", delete=False
+            ) as handle:
+                temporary_path = Path(handle.name)
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary_path, path)
+        except OSError:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
+            raise
         return path
