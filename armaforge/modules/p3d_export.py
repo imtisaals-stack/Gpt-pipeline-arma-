@@ -20,6 +20,7 @@ output_path = __OUTPUT_PATH__
 addon_zip = __ADDON_ZIP__
 scale_factor = __SCALE_FACTOR__
 visual_lod_ratios = __VISUAL_LOD_RATIOS__
+geometry_total_mass = __GEOMETRY_TOTAL_MASS__
 basis = Matrix(__BASIS_MATRIX__).transposed()
 
 install_result = bpy.ops.preferences.addon_install(filepath=addon_zip, overwrite=True)
@@ -149,8 +150,9 @@ try:
     mass_layer = bm.verts.layers.float.get("a3ob_mass")
     if mass_layer is None:
         mass_layer = bm.verts.layers.float.new("a3ob_mass")
+    mass_per_vertex = geometry_total_mass / len(bm.verts)
     for vertex in bm.verts:
-        vertex[mass_layer] = 1.0
+        vertex[mass_layer] = mass_per_vertex
     if abs(bm.calc_volume(signed=True)) <= 1e-9:
         raise RuntimeError("Geometry LOD convex hull has zero volume; source mesh is degenerate.")
     if any(not edge.is_manifold for edge in bm.edges):
@@ -182,7 +184,8 @@ generated_geometry_lod = {
     "polygon_count": len(geometry.data.polygons),
     "component_selection": "Component01",
     "mass_layer": "a3ob_mass",
-    "mass_per_vertex": 1.0,
+    "total_mass_kg": geometry_total_mass,
+    "mass_per_vertex": mass_per_vertex,
 }
 
 export_result = bpy.ops.a3ob.export_p3d(
@@ -253,6 +256,8 @@ metadata = {
         "component_selection": component_group.name,
         "mass_layer": "a3ob_mass",
         "minimum_vertex_mass": imported_min_mass,
+        "total_mass_kg": geometry_total_mass,
+        "imported_total_mass_kg": sum(vertex[imported_mass_layer] for vertex in mass_check.verts),
     },
     "lod_resolutions": sorted(
         [int(obj.a3ob_properties_object.resolution) for obj in imported_lods]
@@ -291,13 +296,15 @@ with open(output_path + ".meta.json", "w", encoding="utf-8") as handle:
 def _make_script(model: Path, output: Path, addon_zip: Path,
                  basis: list[list[float]], scale: float,
                  forward_axis: str, up_axis: str,
-                 visual_lod_ratios: tuple[float, ...] = (0.5, 0.25)) -> str:
+                 visual_lod_ratios: tuple[float, ...] = (0.5, 0.25),
+                 geometry_total_mass: float = 1.0) -> str:
     return (P3D_EXPORT_SCRIPT
             .replace("__MODEL_PATH__", json.dumps(str(model.resolve())))
             .replace("__OUTPUT_PATH__", json.dumps(str(output.resolve())))
             .replace("__ADDON_ZIP__", json.dumps(str(addon_zip.resolve())))
             .replace("__SCALE_FACTOR__", repr(float(scale)))
             .replace("__VISUAL_LOD_RATIOS__", json.dumps(list(visual_lod_ratios)))
+            .replace("__GEOMETRY_TOTAL_MASS__", repr(float(geometry_total_mass)))
             .replace("__BASIS_MATRIX__", json.dumps(basis))
             .replace("__FORWARD_AXIS__", json.dumps(forward_axis))
             .replace("__UP_AXIS__", json.dumps(up_axis)))
@@ -307,7 +314,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
                       output_p3d: str | Path, addon_zip: str | Path,
                       scale: float = 1.0, forward_axis: str = "+Y",
                       up_axis: str = "+Z", timeout: int = 600,
-                      visual_lod_ratios: tuple[float, ...] = (0.5, 0.25)) -> dict:
+                      visual_lod_ratios: tuple[float, ...] = (0.5, 0.25),
+                      geometry_total_mass: float = 1.0) -> dict:
     blender, model, output, addon = (
         Path(blender_executable), Path(model_path), Path(output_p3d), Path(addon_zip)
     )
@@ -323,6 +331,10 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
         )
     if not math.isfinite(float(scale)) or scale <= 0:
         raise ValueError("Scale must be a finite positive number.")
+    if not math.isfinite(float(geometry_total_mass)) or geometry_total_mass <= 0:
+        raise ValueError("Geometry LOD total mass must be a finite positive number.")
+    if geometry_total_mass < 0.001:
+        raise ValueError("Geometry LOD total mass must be at least 0.001 kg.")
     if not isinstance(timeout, (int, float)) or not math.isfinite(float(timeout)) or timeout <= 0:
         raise ValueError("Timeout must be a finite positive number.")
 
@@ -342,7 +354,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
     with tempfile.TemporaryDirectory(prefix="gpt_pipeline_p3d_") as temp:
         script = Path(temp) / "export_visual_lod.py"
         script.write_text(
-            _make_script(model, output, addon, basis, scale, forward_axis, up_axis, tuple(ratios)),
+            _make_script(model, output, addon, basis, scale, forward_axis, up_axis,
+                         tuple(ratios), geometry_total_mass),
             encoding="utf-8",
         )
         command = [
@@ -387,7 +400,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
         raise RuntimeError("P3D export did not retain the Geometry LOD.")
     if (str(geometry_validation.get("component_selection", "")).lower() != "component01"
             or geometry_validation.get("mass_layer") != "a3ob_mass"
-            or geometry_validation.get("minimum_vertex_mass", 0) < 0.001):
+            or geometry_validation.get("minimum_vertex_mass", 0) < 0.001
+            or abs(geometry_validation.get("total_mass_kg", 0) - geometry_total_mass) > max(0.001, geometry_total_mass * 0.02)) :
         raise RuntimeError("P3D Geometry LOD failed component or vertex-mass round-trip validation.")
     return {
         "status": "exported",
