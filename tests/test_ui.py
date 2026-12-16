@@ -40,6 +40,7 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     addon_path = tmp_path / "Arma3ObjectBuilder.zip"
     addon_path.write_bytes(b"zip placeholder")
     window.p3d_addon_edit.setText(str(addon_path))
+    window.geometry_mass_edit.setText("12.5")
     saved = {}
     monkeypatch.setattr(Settings, "save", lambda self: saved.setdefault("settings", self) and tmp_path / "settings.json")
     monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: QMessageBox.Ok)
@@ -77,4 +78,16 @@ def test_invalid_p3d_addon_path_is_rejected(app, monkeypatch, tmp_path):
     monkeypatch.setattr(Settings, "save", lambda self: (_ for _ in ()).throw(AssertionError("must not save")))
     assert window._save_settings() is False
     assert warnings == ["Invalid P3D add-on"]
+    window.close()
+
+
+def test_invalid_geometry_mass_is_rejected_before_saving(app, monkeypatch):
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings()))
+    window = MainWindow()
+    window.geometry_mass_edit.setText("0")
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: warnings.append(args[1]))
+    monkeypatch.setattr(Settings, "save", lambda self: (_ for _ in ()).throw(AssertionError("must not save")))
+    assert window._save_settings() is False
+    assert warnings == ["Invalid Geometry mass"]
     window.close()
