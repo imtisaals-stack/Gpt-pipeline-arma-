@@ -26,6 +26,8 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert json.dumps(str(model.resolve())) in script
     assert json.dumps(str(addon.resolve())) in script
     assert "scale_factor = 0.01" in script
+    assert "geometry_total_mass = 1.0" in script
+    assert "mass_per_vertex = geometry_total_mass / len(bm.verts)" in script
     assert "visual_lod_ratios = [0.5, 0.25]" in script
     assert "lod_props.resolution = 2 ** lod_index" in script
     assert 'geometry_props.lod = "6"' in script
@@ -50,7 +52,8 @@ def test_export_visual_lod_runs_and_validates_mlod(tmp_path, monkeypatch):
             "geometry_lod_round_trip": {
                 "component_selection": "Component01",
                 "mass_layer": "a3ob_mass",
-                "minimum_vertex_mass": 1.0,
+                "minimum_vertex_mass": 0.25,
+                "total_mass_kg": 1.0,
             },
             "lod_resolutions": [0, 1, 2, 4],
             "round_trip_validated": True,
@@ -125,7 +128,8 @@ def test_export_visual_lod_allows_only_primary_lod(tmp_path, monkeypatch):
             "geometry_lod_round_trip": {
                 "component_selection": "Component01",
                 "mass_layer": "a3ob_mass",
-                "minimum_vertex_mass": 1.0,
+                "minimum_vertex_mass": 0.25,
+                "total_mass_kg": 1.0,
             },
             "round_trip_validated": True,
         }), encoding="utf-8")
@@ -136,3 +140,11 @@ def test_export_visual_lod_allows_only_primary_lod(tmp_path, monkeypatch):
         blender, model, output, addon, visual_lod_ratios=(),
     )
     assert result["lod_count"] == 2
+
+
+@pytest.mark.parametrize("mass", [0, -1, float("nan"), float("inf"), 0.0001])
+def test_export_visual_lod_rejects_invalid_geometry_mass(tmp_path, mass):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="Geometry LOD total mass"):
+        export_visual_lod(blender, model, tmp_path / "weapon.p3d", addon,
+                          geometry_total_mass=mass)
