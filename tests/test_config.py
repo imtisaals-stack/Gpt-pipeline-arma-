@@ -6,7 +6,7 @@ from armaforge.config import Settings
 def test_settings_round_trip(tmp_path, monkeypatch):
     target = tmp_path / "settings.json"
     monkeypatch.setattr("armaforge.config.settings_path", lambda: target)
-    settings = Settings("C:/Blender/blender.exe", "D:/Projects", "D:/model.pt")
+    settings = Settings("C:/Blender/blender.exe", "D:/Projects", "D:/model.pt", "-Y", "+Z")
     settings.save()
     assert Settings.load() == settings
 
@@ -29,4 +29,12 @@ def test_invalid_setting_types_return_defaults(tmp_path, monkeypatch):
     target = tmp_path / "settings.json"
     monkeypatch.setattr("armaforge.config.settings_path", lambda: target)
     target.write_text(json.dumps({"output_directory": 123}), encoding="utf-8")
+    assert Settings.load() == Settings()
+
+
+
+def test_invalid_coordinate_axes_reset_to_defaults(tmp_path, monkeypatch):
+    target = tmp_path / "settings.json"
+    monkeypatch.setattr("armaforge.config.settings_path", lambda: target)
+    target.write_text(json.dumps({"forward_axis": "+Y", "up_axis": "-Y"}), encoding="utf-8")
     assert Settings.load() == Settings()
