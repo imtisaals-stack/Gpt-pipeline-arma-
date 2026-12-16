@@ -42,6 +42,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         "No ODOL binarization",
         "No PBO packaging",
         "No PAA texture conversion",
+        "Generated lower-resolution Visual LODs use Decimate and require manual topology review",
         "Heuristic region labels are not semantic weapon-part recognition",
     ]
     report = {
@@ -91,7 +92,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         check_cancelled()
 
         if p3d_addon_zip:
-            emit("3/4: Editable MLOD visual LOD export")
+            emit("3/4: Editable multi-resolution MLOD visual LOD export")
             report["stages"]["p3d_export"] = export_visual_lod(
                 blender_executable, model, output / f"{model.stem}.p3d",
                 p3d_addon_zip, scale=scale,
