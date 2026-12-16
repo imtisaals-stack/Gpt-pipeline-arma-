@@ -11,6 +11,7 @@ from armaforge.modules.segmentation import build_coordinate_frame
 
 P3D_EXPORT_SCRIPT = r'''
 import bpy
+import bmesh
 import json
 from mathutils import Matrix
 
@@ -108,6 +109,58 @@ for lod_index, ratio in enumerate(visual_lod_ratios, start=1):
     lod_props.resolution = 2 ** lod_index
     lod_objects.append(lod_object)
 
+# Build a separate Arma Geometry LOD from the complete source mesh. A convex
+# hull is a conservative collision proxy, not a detailed hitbox. The add-on
+# requires a Component## vertex selection and non-zero per-vertex mass.
+geometry = active.copy()
+geometry.data = active.data.copy()
+geometry.name = "GeometryLOD"
+geometry.data.name = "GeometryLODMesh"
+bpy.context.collection.objects.link(geometry)
+
+# Remove copied visual modifiers and component groups before constructing the
+# collision component from the new hull.
+for modifier in list(geometry.modifiers):
+    geometry.modifiers.remove(modifier)
+for group in list(geometry.vertex_groups):
+    geometry.vertex_groups.remove(group)
+
+bpy.ops.object.select_all(action="DESELECT")
+geometry.select_set(True)
+bpy.context.view_layer.objects.active = geometry
+bpy.ops.object.mode_set(mode="EDIT")
+bpy.ops.mesh.select_all(action="SELECT")
+bpy.ops.mesh.convex_hull()
+bpy.ops.mesh.quads_convert_to_tris()
+bpy.ops.object.mode_set(mode="OBJECT")
+
+if len(geometry.data.vertices) < 4 or len(geometry.data.polygons) < 4:
+    raise RuntimeError(
+        "Geometry LOD convex hull is not a closed 3D volume. "
+        "Use a source mesh with non-coplanar geometry."
+    )
+
+component = geometry.vertex_groups.new(name="Component01")
+component.add([vertex.index for vertex in geometry.data.vertices], 1.0, "REPLACE")
+
+bm = bmesh.new()
+try:
+    bm.from_mesh(geometry.data)
+    mass_layer = bm.verts.layers.float.get("a3ob_mass")
+    if mass_layer is None:
+        mass_layer = bm.verts.layers.float.new("a3ob_mass")
+    for vertex in bm.verts:
+        vertex[mass_layer] = 1.0
+    bm.to_mesh(geometry.data)
+    geometry.data.update()
+finally:
+    bm.free()
+
+geometry_props = geometry.a3ob_properties_object
+geometry_props.is_a3_lod = True
+geometry_props.lod = "6"
+geometry_props.resolution = 0
+
 # Capture generated LOD metadata before the round-trip import replaces the
 # scene objects. Blender invalidates references to deleted Object datablocks.
 generated_visual_lods = [
@@ -116,7 +169,7 @@ generated_visual_lods = [
         "vertex_count": len(obj.data.vertices),
         "polygon_count": len(obj.data.polygons),
     }
-    for obj in lod_objects
+    for obj in lod_objects + [geometry]
 ]
 
 export_result = bpy.ops.a3ob.export_p3d(
@@ -153,10 +206,18 @@ metadata = {
     "format": "MLOD",
     "lod_count": len(imported_lods),
     "lod_types": [str(obj.a3ob_properties_object.lod) for obj in imported_lods],
+    "has_geometry_lod": any(str(obj.a3ob_properties_object.lod) == "6" for obj in imported_lods),
     "lod_resolutions": sorted(
         [int(obj.a3ob_properties_object.resolution) for obj in imported_lods]
     ),
     "generated_visual_lods": generated_visual_lods,
+    "generated_geometry_lod": {
+        "vertex_count": len(geometry.data.vertices),
+        "polygon_count": len(geometry.data.polygons),
+        "component_selection": "Component01",
+        "mass_layer": "a3ob_mass",
+        "mass_per_vertex": 1.0,
+    },
     "source_model": model_path,
     "source_mesh_objects": len(mesh_objects),
     "source_vertex_count": vertex_count,
@@ -175,7 +236,8 @@ metadata = {
     "round_trip_validated": True,
     "limitations": [
         "Visual LOD only",
-        "No Geometry, Fire Geometry, or Memory LOD",
+        "Geometry LOD is a convex-hull collision proxy; review scale and collision fit",
+        "No Fire Geometry or Memory LOD",
         "No binarization to ODOL",
         "Imported materials may still need Arma texture and RVMAT configuration",
     ],
