@@ -27,6 +27,14 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
+      - name: Build single-file Windows EXE and smoke-test it
+        run: .\\build_windows.bat
+      - name: Upload Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GPT-Pipeline-Arma-windows-exe
+          path: dist/GPT-Pipeline-Arma.exe
+          if-no-files-found: error
 
   blender-runtime:
     runs-on: ubuntu-latest
