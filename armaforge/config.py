@@ -27,6 +27,8 @@ class Settings:
     scale_factor: str = "1.0"
     p3d_addon_zip: str = ""
     geometry_mass_kg: str = "1.0"
+    fire_geometry_enabled: str = "false"
+    memory_points_json: str = "{}"
 
     @classmethod
     def load(cls) -> "Settings":
@@ -40,6 +42,14 @@ class Settings:
             defaults = asdict(cls())
             values = {key: data.get(key, value) for key, value in defaults.items()}
             if not all(isinstance(value, str) for value in values.values()):
+                return cls()
+            if values["fire_geometry_enabled"] not in {"true", "false"}:
+                return cls()
+            try:
+                memory_points = json.loads(values["memory_points_json"])
+            except ValueError:
+                return cls()
+            if not isinstance(memory_points, dict):
                 return cls()
             if values["forward_axis"] not in AXIS_OPTIONS or values["up_axis"] not in AXIS_OPTIONS:
                 return cls()
