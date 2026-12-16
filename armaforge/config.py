@@ -25,6 +25,7 @@ class Settings:
     forward_axis: str = "+Y"
     up_axis: str = "+Z"
     scale_factor: str = "1.0"
+    p3d_addon_zip: str = ""
 
     @classmethod
     def load(cls) -> "Settings":
