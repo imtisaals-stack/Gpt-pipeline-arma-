@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import sys
 from PySide6.QtCore import QObject, QThread, Signal
 from PySide6.QtWidgets import (QApplication, QFileDialog, QFormLayout, QHBoxLayout,
@@ -26,6 +27,7 @@ class Worker(QObject):
                 checkpoint=self.settings.segmentation_checkpoint or None,
                 forward_axis=self.settings.forward_axis,
                 up_axis=self.settings.up_axis,
+                scale=float(self.settings.scale_factor),
                 log=self.log.emit)
             self.succeeded.emit(result)
         except Exception as exc:
@@ -97,6 +99,11 @@ class MainWindow(QMainWindow):
         self.up_axis_combo.addItems(AXIS_OPTIONS)
         self.up_axis_combo.setCurrentText(self.settings.up_axis)
         form.addRow("Model up axis", self.up_axis_combo)
+
+        self.scale_edit = QLineEdit(self.settings.scale_factor)
+        form.addRow("Model scale factor", self.scale_edit)
+        form.addRow(QLabel("Use 1.0 for unchanged units; use 0.01 for centimetres to metres."))
+
         save = QPushButton("Save settings")
         save.clicked.connect(self._save_settings)
         form.addRow(save)
@@ -127,7 +134,17 @@ class MainWindow(QMainWindow):
             output_directory=self.output_edit.text().strip(),
             segmentation_checkpoint=self.checkpoint_edit.text().strip(),
             forward_axis=self.forward_axis_combo.currentText(),
-            up_axis=self.up_axis_combo.currentText())
+            up_axis=self.up_axis_combo.currentText(),
+            scale_factor=self.scale_edit.text().strip())
+        try:
+            scale_value = float(candidate.scale_factor)
+        except ValueError:
+            QMessageBox.warning(self, "Invalid scale", "Model scale factor must be a number greater than zero.")
+            return False
+        if not math.isfinite(scale_value) or scale_value <= 0:
+            QMessageBox.warning(self, "Invalid scale", "Model scale factor must be a finite number greater than zero.")
+            return False
+        candidate.scale_factor = str(scale_value)
         if candidate.forward_axis[-1] == candidate.up_axis[-1]:
             QMessageBox.warning(self, "Invalid coordinate frame",
                                 "Forward and up axes must use different base axes.")
