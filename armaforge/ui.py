@@ -109,21 +109,29 @@ class MainWindow(QMainWindow):
         if path:
             self.output_edit.setText(path)
 
-    def _save_settings(self):
-        self.settings.blender_executable = self.blender_edit.text().strip()
-        self.settings.output_directory = self.output_edit.text().strip()
-        self.settings.segmentation_checkpoint = self.checkpoint_edit.text().strip()
+    def _save_settings(self) -> bool:
+        candidate = Settings(
+            blender_executable=self.blender_edit.text().strip(),
+            output_directory=self.output_edit.text().strip(),
+            segmentation_checkpoint=self.checkpoint_edit.text().strip())
+        if not candidate.output_directory:
+            QMessageBox.warning(self, "Invalid settings", "Output directory cannot be empty.")
+            return False
         try:
-            path = self.settings.save()
-            QMessageBox.information(self, "Settings saved", f"Saved: {path}")
+            path = candidate.save()
         except OSError as exc:
-            QMessageBox.critical(self, "Settings error", str(exc))
+            QMessageBox.critical(self, "Settings error", f"Settings were not saved: {exc}")
+            return False
+        self.settings = candidate
+        QMessageBox.information(self, "Settings saved", f"Saved: {path}")
+        return True
 
     def _run(self):
         if not self.model_path:
             QMessageBox.warning(self, "Missing input", "Choose an OBJ or FBX file.")
             return
-        self._save_settings()
+        if not self._save_settings():
+            return
         if not self.settings.blender_executable:
             QMessageBox.warning(self, "Blender not configured",
                                 "Set the Blender executable under External Tools.")
