@@ -23,6 +23,7 @@ class Settings:
     segmentation_checkpoint: str = ""
     forward_axis: str = "+Y"
     up_axis: str = "+Z"
+    scale_factor: str = "1.0"
 
     @classmethod
     def load(cls) -> "Settings":
