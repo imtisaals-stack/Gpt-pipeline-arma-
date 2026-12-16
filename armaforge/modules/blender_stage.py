@@ -134,5 +134,10 @@ def extract_mesh(blender_executable: str | Path, model_path: str | Path,
     if result.returncode:
         details = (result.stderr or result.stdout or "No Blender diagnostics")[-6000:]
         raise RuntimeError(f"Blender failed (exit {result.returncode}):\n{details}")
-    validation = _validate_mesh_archive(output)
+    try:
+        validation = _validate_mesh_archive(output)
+    except RuntimeError as exc:
+        details = (result.stderr or "") + "\\n" + (result.stdout or "")
+        details = details[-8000:] if details.strip() else "Blender returned no diagnostic output."
+        raise RuntimeError(f"{exc}\\nBlender diagnostics:\\n{details}") from exc
     return {**validation, "stdout": (result.stdout or "")[-3000:]}
