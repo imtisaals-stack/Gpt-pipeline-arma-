@@ -31,6 +31,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  forward_axis: str = "+Y", up_axis: str = "+Z",
                  p3d_addon_zip: str | Path | None = None,
                  geometry_total_mass: float = 1.0,
+                 generate_fire_geometry: bool = False,
+                 memory_points: dict | None = None,
                  log: Callable[[str], None] | None = None,
                  progress: Callable[[int], None] | None = None,
                  cancel_check: Callable[[], bool] | None = None) -> dict:
@@ -39,7 +41,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
     output.mkdir(parents=True, exist_ok=True)
     report_path = output / "pipeline_report.json"
     limitations = [
-        "No Fire Geometry LOD or Memory LOD generation",
+        "Fire Geometry is optional and currently generated as a single convex-hull proxy; refine it for accurate hit detection",
+        "Memory LOD is optional and requires user-supplied named point coordinates",
         "Geometry LOD uses an automatically generated convex-hull collision proxy and requires in-game fit review",
         "No ODOL binarization",
         "No PBO packaging",
@@ -99,7 +102,9 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                 blender_executable, model, output / f"{model.stem}.p3d",
                 p3d_addon_zip, scale=scale,
                 forward_axis=forward_axis, up_axis=up_axis,
-                geometry_total_mass=geometry_total_mass)
+                geometry_total_mass=geometry_total_mass,
+                generate_fire_geometry=generate_fire_geometry,
+                memory_points=memory_points)
         else:
             emit("3/4: P3D export skipped (Arma 3 Object Builder ZIP not configured)")
             report["stages"]["p3d_export"] = {
