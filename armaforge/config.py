@@ -26,6 +26,7 @@ class Settings:
     up_axis: str = "+Z"
     scale_factor: str = "1.0"
     p3d_addon_zip: str = ""
+    geometry_mass_kg: str = "1.0"
 
     @classmethod
     def load(cls) -> "Settings":
@@ -49,6 +50,12 @@ class Settings:
             except ValueError:
                 return cls()
             if not math.isfinite(scale) or scale <= 0:
+                return cls()
+            try:
+                geometry_mass = float(values["geometry_mass_kg"])
+            except ValueError:
+                return cls()
+            if not math.isfinite(geometry_mass) or geometry_mass < 0.001:
                 return cls()
             return cls(**values)
         except (OSError, ValueError, TypeError):
