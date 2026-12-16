@@ -3,35 +3,52 @@ from __future__ import annotations
 import math
 import sys
 from pathlib import Path
+from threading import Event
+
 from PySide6.QtCore import QObject, QThread, Signal
-from PySide6.QtWidgets import (QApplication, QFileDialog, QFormLayout, QHBoxLayout,
-    QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
-    QTabWidget, QVBoxLayout, QWidget, QComboBox)
+from PySide6.QtWidgets import (
+    QApplication, QFileDialog, QComboBox, QFormLayout, QHBoxLayout, QLabel,
+    QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
+    QPushButton, QTabWidget, QVBoxLayout, QWidget,
+)
 
 from armaforge.config import AXIS_OPTIONS, Settings
-from armaforge.pipeline import run_pipeline
+from armaforge.pipeline import PipelineCancelled, run_pipeline
 
 
 class Worker(QObject):
     log = Signal(str)
+    progress = Signal(int)
     succeeded = Signal(dict)
     failed = Signal(str)
+    cancelled = Signal(str)
 
     def __init__(self, model: str, settings: Settings):
         super().__init__()
         self.model, self.settings = model, settings
+        self.cancel_event = Event()
+
+    def request_cancel(self):
+        self.cancel_event.set()
 
     def run(self):
         try:
-            result = run_pipeline(self.model, self.settings.blender_executable,
+            result = run_pipeline(
+                self.model,
+                self.settings.blender_executable,
                 self.settings.output_directory,
                 checkpoint=self.settings.segmentation_checkpoint or None,
                 forward_axis=self.settings.forward_axis,
                 up_axis=self.settings.up_axis,
                 scale=float(self.settings.scale_factor),
                 p3d_addon_zip=self.settings.p3d_addon_zip or None,
-                log=self.log.emit)
+                log=self.log.emit,
+                progress=self.progress.emit,
+                cancel_check=self.cancel_event.is_set,
+            )
             self.succeeded.emit(result)
+        except PipelineCancelled as exc:
+            self.cancelled.emit(str(exc))
         except Exception as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
@@ -40,7 +57,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("GPT Pipeline Arma")
-        self.resize(950, 650)
+        self.resize(950, 680)
         self.settings = Settings.load()
         self.model_path = ""
         self.thread = None
@@ -62,12 +79,27 @@ class MainWindow(QMainWindow):
         row.addWidget(self.model_edit, 1)
         row.addWidget(choose)
         layout.addLayout(row)
+
+        self.status_label = QLabel("Ready")
+        layout.addWidget(self.status_label)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        layout.addWidget(self.progress_bar)
+
         self.log_view = QPlainTextEdit()
         self.log_view.setReadOnly(True)
         layout.addWidget(self.log_view, 1)
+
+        actions = QHBoxLayout()
         self.run_button = QPushButton("Run pipeline")
         self.run_button.clicked.connect(self._run)
-        layout.addWidget(self.run_button)
+        self.cancel_button = QPushButton("Cancel after current stage")
+        self.cancel_button.setEnabled(False)
+        self.cancel_button.clicked.connect(self._cancel)
+        actions.addWidget(self.run_button)
+        actions.addWidget(self.cancel_button)
+        layout.addLayout(actions)
         return page
 
     def _tools(self):
@@ -122,15 +154,17 @@ class MainWindow(QMainWindow):
         return page
 
     def _choose_model(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Choose model", "",
-                                              "3D models (*.obj *.fbx)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose model", "", "3D models (*.obj *.fbx)"
+        )
         if path:
             self.model_path = path
             self.model_edit.setText(path)
 
     def _choose_blender(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Choose Blender executable",
-                                              "", "Applications (*.exe);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose Blender executable", "", "Applications (*.exe);;All files (*)"
+        )
         if path:
             self.blender_edit.setText(path)
 
@@ -155,19 +189,28 @@ class MainWindow(QMainWindow):
             forward_axis=self.forward_axis_combo.currentText(),
             up_axis=self.up_axis_combo.currentText(),
             scale_factor=self.scale_edit.text().strip(),
-            p3d_addon_zip=self.p3d_addon_edit.text().strip())
+            p3d_addon_zip=self.p3d_addon_edit.text().strip(),
+        )
         try:
             scale_value = float(candidate.scale_factor)
         except ValueError:
-            QMessageBox.warning(self, "Invalid scale", "Model scale factor must be a number greater than zero.")
+            QMessageBox.warning(
+                self, "Invalid scale",
+                "Model scale factor must be a number greater than zero."
+            )
             return False
         if not math.isfinite(scale_value) or scale_value <= 0:
-            QMessageBox.warning(self, "Invalid scale", "Model scale factor must be a finite number greater than zero.")
+            QMessageBox.warning(
+                self, "Invalid scale",
+                "Model scale factor must be a finite number greater than zero."
+            )
             return False
         candidate.scale_factor = str(scale_value)
         if candidate.forward_axis[-1] == candidate.up_axis[-1]:
-            QMessageBox.warning(self, "Invalid coordinate frame",
-                                "Forward and up axes must use different base axes.")
+            QMessageBox.warning(
+                self, "Invalid coordinate frame",
+                "Forward and up axes must use different base axes."
+            )
             return False
         if candidate.p3d_addon_zip:
             addon_path = Path(candidate.p3d_addon_zip)
@@ -178,12 +221,16 @@ class MainWindow(QMainWindow):
                 )
                 return False
         if not candidate.output_directory:
-            QMessageBox.warning(self, "Invalid settings", "Output directory cannot be empty.")
+            QMessageBox.warning(
+                self, "Invalid settings", "Output directory cannot be empty."
+            )
             return False
         try:
             path = candidate.save()
         except OSError as exc:
-            QMessageBox.critical(self, "Settings error", f"Settings were not saved: {exc}")
+            QMessageBox.critical(
+                self, "Settings error", f"Settings were not saved: {exc}"
+            )
             return False
         self.settings = candidate
         QMessageBox.information(self, "Settings saved", f"Saved: {path}")
@@ -196,33 +243,61 @@ class MainWindow(QMainWindow):
         if not self._save_settings():
             return
         if not self.settings.blender_executable:
-            QMessageBox.warning(self, "Blender not configured",
-                                "Set the Blender executable under External Tools.")
+            QMessageBox.warning(
+                self, "Blender not configured",
+                "Set the Blender executable under External Tools."
+            )
             return
+
         self.run_button.setEnabled(False)
+        self.cancel_button.setEnabled(True)
+        self.progress_bar.setValue(0)
+        self.status_label.setText("Starting pipeline...")
         self.log_view.clear()
         self.thread = QThread(self)
         self.worker = Worker(self.model_path, self.settings)
         self.worker.moveToThread(self.thread)
         self.thread.started.connect(self.worker.run)
         self.worker.log.connect(self.log_view.appendPlainText)
+        self.worker.progress.connect(self._update_progress)
         self.worker.succeeded.connect(self._success)
         self.worker.failed.connect(self._failure)
+        self.worker.cancelled.connect(self._cancelled)
         self.worker.succeeded.connect(self.thread.quit)
         self.worker.failed.connect(self.thread.quit)
+        self.worker.cancelled.connect(self.thread.quit)
         self.thread.finished.connect(self._cleanup)
         self.thread.start()
 
+    def _update_progress(self, value: int):
+        self.progress_bar.setValue(value)
+        self.status_label.setText(f"Pipeline progress: {value}%")
+
+    def _cancel(self):
+        if self.worker:
+            self.worker.request_cancel()
+            self.cancel_button.setEnabled(False)
+            self.status_label.setText(
+                "Cancellation requested; waiting for the current stage to finish."
+            )
+
     def _success(self, result):
+        self.progress_bar.setValue(100)
+        self.status_label.setText(f"Finished: {result['status']}")
         self.log_view.appendPlainText(f"Pipeline status: {result['status']}")
-        self.run_button.setEnabled(True)
 
     def _failure(self, message):
+        self.status_label.setText("Pipeline failed")
         self.log_view.appendPlainText(message)
         QMessageBox.critical(self, "Pipeline failed", message)
-        self.run_button.setEnabled(True)
+
+    def _cancelled(self, message):
+        self.status_label.setText("Cancelled after current stage")
+        self.log_view.appendPlainText(message)
 
     def _cleanup(self):
+        self.run_button.setEnabled(True)
+        self.cancel_button.setEnabled(False)
         if self.worker:
             self.worker.deleteLater()
         if self.thread:
