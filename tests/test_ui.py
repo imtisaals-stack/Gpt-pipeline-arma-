@@ -41,6 +41,8 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     addon_path.write_bytes(b"zip placeholder")
     window.p3d_addon_edit.setText(str(addon_path))
     window.geometry_mass_edit.setText("12.5")
+    window.fire_geometry_check.setChecked(True)
+    window.memory_points_edit.setPlainText('{"muzzle":[1,2,3]}')
     saved = {}
     monkeypatch.setattr(Settings, "save", lambda self: saved.setdefault("settings", self) and tmp_path / "settings.json")
     monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: QMessageBox.Ok)
@@ -90,4 +92,16 @@ def test_invalid_geometry_mass_is_rejected_before_saving(app, monkeypatch):
     monkeypatch.setattr(Settings, "save", lambda self: (_ for _ in ()).throw(AssertionError("must not save")))
     assert window._save_settings() is False
     assert warnings == ["Invalid Geometry mass"]
+    window.close()
+
+
+def test_invalid_memory_lod_json_is_rejected_before_saving(app, monkeypatch):
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings()))
+    window = MainWindow()
+    window.memory_points_edit.setPlainText("{invalid")
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: warnings.append(args[1]))
+    monkeypatch.setattr(Settings, "save", lambda self: (_ for _ in ()).throw(AssertionError("must not save")))
+    assert window._save_settings() is False
+    assert warnings == ["Invalid Memory LOD JSON"]
     window.close()
