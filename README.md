@@ -10,6 +10,7 @@ Windows desktop workbench for a staged Arma 3 asset-preparation workflow.
 - Output NPZ validation, subprocess timeout/error handling, and pipeline failure reports.
 - Coordinate-frame-aware spatial region labels, with optional PyTorch checkpoint support; axis mapping and scale are configurable in the UI.
 - Optional Arma 3 Object Builder integration that exports an editable MLOD P3D containing one Visual LOD and re-imports it to verify the result.
+- Optional Arma 3 Object Builder integration that exports an editable MLOD P3D containing one Visual LOD and re-imports it to verify the result.
 - JSON region-centroid reference data, segmentation metadata, and starter config.cpp/RVMAT files.
 - Unit tests, mocked integration tests, GUI construction tests, and real Blender OBJ/FBX/P3D integration tests.
 
@@ -19,6 +20,8 @@ The P3D exporter currently creates a **single Visual LOD only**. It does not cre
 The default segmentation is heuristic, not trained AI or semantic weapon-part recognition. It assumes +Y forward and +Z up by default, but both axes can be changed under External Tools. The model scale factor defaults to 1.0; use 0.01 when converting centimetre-sized source coordinates to metres. Region centroids remain in the original Blender world-space coordinates.
 
 Blender is an external dependency and must be installed separately. Its executable path is configurable in the application and can be left blank until you configure it.
+
+The P3D exporter uses the third-party **Arma 3 Object Builder** Blender add-on (GPL-3.0), which is not bundled in this repository. Download its ZIP from the [official releases page](https://github.com/MrClock8163/Arma3ObjectBuilder/releases/latest), then select that ZIP under **External Tools → Arma 3 Object Builder ZIP**. If the field is blank, the pipeline skips P3D export and still produces the other outputs.
 
 The P3D exporter uses the third-party **Arma 3 Object Builder** Blender add-on (GPL-3.0), which is not bundled in this repository. Download its ZIP from the [official releases page](https://github.com/MrClock8163/Arma3ObjectBuilder/releases/latest), then select that ZIP under **External Tools → Arma 3 Object Builder ZIP**. If the field is blank, the pipeline skips P3D export and still produces the other outputs.
 
