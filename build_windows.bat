@@ -8,8 +8,6 @@ if errorlevel 1 exit /b 1
 
 python -m PyInstaller --noconfirm --clean --onefile --windowed ^
   --name "GPT-Pipeline-Arma" ^
-  --collect-all PySide6 ^
-  --collect-all shiboken6 ^
   --hidden-import PySide6.QtCore ^
   --hidden-import PySide6.QtWidgets ^
   main.py
