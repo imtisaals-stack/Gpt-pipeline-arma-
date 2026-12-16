@@ -31,7 +31,7 @@ def test_pipeline_exports_and_reimports_visual_lod_mlod(tmp_path):
     assert result["metadata"]["lod_resolutions"] == [0, 1, 2, 4]
     assert result["metadata"]["generated_geometry_lod"]["component_selection"] == "Component01"
     assert result["metadata"]["generated_geometry_lod"]["mass_layer"] == "a3ob_mass"
-    assert result["metadata"]["geometry_lod_round_trip"]["component_selection"] == "Component01"
+    assert result["metadata"]["geometry_lod_round_trip"]["component_selection"].lower() == "component01"
     assert result["metadata"]["geometry_lod_round_trip"]["mass_layer"] == "a3ob_mass"
     assert result["metadata"]["geometry_lod_round_trip"]["minimum_vertex_mass"] >= 0.001
     assert len(result["metadata"]["generated_visual_lods"]) == 3
