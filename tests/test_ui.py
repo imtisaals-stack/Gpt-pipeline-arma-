@@ -23,6 +23,8 @@ def test_main_window_builds_workbench_and_external_tools(app, monkeypatch):
     assert tabs.tabText(0) == "Workbench"
     assert tabs.tabText(1) == "External Tools"
     assert window.blender_edit.text() == ""
+    assert window.progress_bar.value() == 0
+    assert window.cancel_button.isEnabled() is False
     window.close()
 
 
