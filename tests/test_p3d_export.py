@@ -26,6 +26,8 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert json.dumps(str(model.resolve())) in script
     assert json.dumps(str(addon.resolve())) in script
     assert "scale_factor = 0.01" in script
+    assert "visual_lod_ratios = [0.5, 0.25]" in script
+    assert "lod_props.resolution = 2 ** lod_index" in script
     assert '"source_forward_axis": "-Y"' in script
     assert '"source_up_axis": "+Z"' in script
     assert "basis @ vertex.co" in script
@@ -39,7 +41,7 @@ def test_export_visual_lod_runs_and_validates_mlod(tmp_path, monkeypatch):
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(b"MLOD" + b"test")
         Path(str(output) + ".meta.json").write_text(json.dumps({
-            "format": "MLOD", "lod_count": 1, "round_trip_validated": True,
+            "format": "MLOD", "lod_count": 3, "lod_resolutions": [1, 2, 4], "round_trip_validated": True,
         }), encoding="utf-8")
         return subprocess.CompletedProcess(command, 0, "round-trip ok", "")
 
@@ -48,7 +50,8 @@ def test_export_visual_lod_runs_and_validates_mlod(tmp_path, monkeypatch):
                                forward_axis="-Y", up_axis="+Z")
     assert result["status"] == "exported"
     assert result["format"] == "MLOD"
-    assert result["lod_count"] == 1
+    assert result["lod_count"] == 3
+    assert result["metadata"]["lod_resolutions"] == [1, 2, 4]
 
 
 def test_export_visual_lod_rejects_missing_output(tmp_path, monkeypatch):
@@ -78,3 +81,39 @@ def test_export_visual_lod_rejects_invalid_coordinate_axes(tmp_path):
     with pytest.raises(ValueError, match="perpendicular"):
         export_visual_lod(blender, model, tmp_path / "weapon.p3d", addon,
                           forward_axis="+Y", up_axis="-Y")
+
+
+
+@pytest.mark.parametrize("ratios", [
+    (0.5, 0.6),
+    (1.0,),
+    (0.0,),
+    (-0.1,),
+    (float("nan"),),
+])
+def test_export_visual_lod_rejects_invalid_lod_ratios(tmp_path, ratios):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="Visual LOD ratios|visual LOD ratio"):
+        export_visual_lod(
+            blender, model, tmp_path / "weapon.p3d", addon,
+            visual_lod_ratios=ratios,
+        )
+
+
+def test_export_visual_lod_allows_only_primary_lod(tmp_path, monkeypatch):
+    blender, model, addon = _inputs(tmp_path)
+    output = tmp_path / "single.p3d"
+
+    def fake_run(command, **kwargs):
+        output.write_bytes(b"MLOD" + b"test")
+        Path(str(output) + ".meta.json").write_text(json.dumps({
+            "format": "MLOD", "lod_count": 1,
+            "lod_resolutions": [1], "round_trip_validated": True,
+        }), encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "ok", "")
+
+    monkeypatch.setattr("armaforge.modules.p3d_export.subprocess.run", fake_run)
+    result = export_visual_lod(
+        blender, model, output, addon, visual_lod_ratios=(),
+    )
+    assert result["lod_count"] == 1
