@@ -20,6 +20,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
       - name: Compile source
-        run: python -m compileall -q armaforge main.py
-      - name: Run unit tests
+        run: python -m compileall -q armaforge main.py tests
+      - name: Verify desktop UI imports
+        run: python -c "from armaforge.ui import MainWindow; print('UI import OK')"
+      - name: Run unit and mocked integration tests
         run: python -m pytest -q
