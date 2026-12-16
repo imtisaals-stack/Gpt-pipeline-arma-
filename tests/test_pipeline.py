@@ -88,6 +88,7 @@ def test_pipeline_runs_optional_p3d_export_when_addon_is_configured(tmp_path, mo
 
     def fake_p3d(blender, source, destination, addon_zip, **kwargs):
         assert addon_zip == addon
+        assert kwargs["geometry_total_mass"] == 12.5
         return {"status": "exported", "format": "MLOD", "p3d_path": str(destination)}
 
     monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
@@ -95,7 +96,8 @@ def test_pipeline_runs_optional_p3d_export_when_addon_is_configured(tmp_path, mo
     monkeypatch.setattr(pipeline, "export_visual_lod", fake_p3d)
     monkeypatch.setattr(pipeline, "export_arma_starters", lambda *args: {"starter": True})
 
-    report = pipeline.run_pipeline(model, "blender.exe", output, p3d_addon_zip=addon)
+    report = pipeline.run_pipeline(model, "blender.exe", output, p3d_addon_zip=addon,
+                                    geometry_total_mass=12.5)
     assert report["stages"]["p3d_export"]["format"] == "MLOD"
 
 
