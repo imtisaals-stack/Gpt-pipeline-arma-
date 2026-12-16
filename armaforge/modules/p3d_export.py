@@ -1,0 +1,204 @@
+from __future__ import annotations
+
+import json
+import math
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+P3D_EXPORT_SCRIPT = r'''
+import bpy
+import json
+
+model_path = __MODEL_PATH__
+output_path = __OUTPUT_PATH__
+addon_zip = __ADDON_ZIP__
+
+install_result = bpy.ops.preferences.addon_install(filepath=addon_zip, overwrite=True)
+if 'FINISHED' not in install_result:
+    raise RuntimeError("Could not install Arma 3 Object Builder add-on: " + str(install_result))
+
+enable_result = bpy.ops.preferences.addon_enable(module="Arma3ObjectBuilder")
+if 'FINISHED' not in enable_result:
+    raise RuntimeError("Could not enable Arma 3 Object Builder add-on: " + str(enable_result))
+
+import Arma3ObjectBuilder
+
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.object.delete(use_global=False)
+
+extension = model_path.rsplit(".", 1)[-1].lower()
+if extension == "obj":
+    if hasattr(bpy.ops.wm, "obj_import"):
+        bpy.ops.wm.obj_import(filepath=model_path)
+    elif hasattr(bpy.ops.import_scene, "obj"):
+        bpy.ops.import_scene.obj(filepath=model_path)
+    else:
+        raise RuntimeError("This Blender build has no OBJ import operator.")
+elif extension == "fbx":
+    if not hasattr(bpy.ops.import_scene, "fbx"):
+        raise RuntimeError("This Blender build has no FBX import operator.")
+    bpy.ops.import_scene.fbx(filepath=model_path)
+else:
+    raise RuntimeError("Only OBJ and FBX inputs are supported.")
+
+mesh_objects = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+if not mesh_objects:
+    raise RuntimeError("No mesh objects were imported; cannot create a visual LOD.")
+
+bpy.ops.object.select_all(action="DESELECT")
+for obj in mesh_objects:
+    obj.select_set(True)
+active = mesh_objects[0]
+bpy.context.view_layer.objects.active = active
+if len(mesh_objects) > 1:
+    bpy.ops.object.join()
+
+active.name = "VisualLOD"
+active.data.name = "VisualLODMesh"
+active.parent = None
+lod_props = active.a3ob_properties_object
+lod_props.is_a3_lod = True
+lod_props.lod = "0"
+lod_props.resolution = 1
+
+vertex_count = len(active.data.vertices)
+polygon_count = len(active.data.polygons)
+if vertex_count == 0 or polygon_count == 0:
+    raise RuntimeError("The imported visual LOD has no usable vertices or faces.")
+
+export_result = bpy.ops.a3ob.export_p3d(
+    filepath=output_path,
+    validate_meshes=True,
+    apply_transforms=True,
+    apply_modifiers=True,
+    sort_sections=True,
+    generate_components=True,
+    validate_lods=False,
+)
+if 'FINISHED' not in export_result:
+    raise RuntimeError("P3D export operator did not finish: " + str(export_result))
+
+with open(output_path, "rb") as handle:
+    signature = handle.read(4)
+if signature != b"MLOD":
+    raise RuntimeError("P3D exporter did not create an editable MLOD file.")
+
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.object.delete(use_global=False)
+import_result = bpy.ops.a3ob.import_p3d(filepath=output_path)
+if 'FINISHED' not in import_result:
+    raise RuntimeError("P3D re-import operator did not finish: " + str(import_result))
+
+imported_lods = [
+    obj for obj in bpy.context.scene.objects
+    if obj.type == "MESH" and obj.a3ob_properties_object.is_a3_lod
+]
+if not imported_lods:
+    raise RuntimeError("The exported P3D could not be re-imported as a LOD.")
+
+metadata = {
+    "format": "MLOD",
+    "lod_count": len(imported_lods),
+    "lod_types": [str(obj.a3ob_properties_object.lod) for obj in imported_lods],
+    "source_model": model_path,
+    "source_mesh_objects": len(mesh_objects),
+    "source_vertex_count": vertex_count,
+    "source_polygon_count": polygon_count,
+    "blender_version": bpy.app.version_string,
+    "exporter": "Arma 3 Object Builder",
+    "exporter_version": list(Arma3ObjectBuilder.bl_info["version"]),
+    "round_trip_validated": True,
+    "limitations": [
+        "Visual LOD only",
+        "No Geometry, Fire Geometry, or Memory LOD",
+        "No binarization to ODOL",
+        "Imported materials may still need Arma texture and RVMAT configuration",
+    ],
+}
+with open(output_path + ".meta.json", "w", encoding="utf-8") as handle:
+    json.dump(metadata, handle, indent=2)
+'''
+
+
+def _make_script(model: Path, output: Path, addon_zip: Path) -> str:
+    return (P3D_EXPORT_SCRIPT
+            .replace("__MODEL_PATH__", json.dumps(str(model.resolve())))
+            .replace("__OUTPUT_PATH__", json.dumps(str(output.resolve())))
+            .replace("__ADDON_ZIP__", json.dumps(str(addon_zip.resolve()))))
+
+
+def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
+                      output_p3d: str | Path, addon_zip: str | Path,
+                      timeout: int = 600) -> dict:
+    blender, model, output, addon = (
+        Path(blender_executable), Path(model_path), Path(output_p3d), Path(addon_zip)
+    )
+    if not blender.is_file():
+        raise FileNotFoundError(f"Blender executable not found: {blender}")
+    if not model.is_file():
+        raise FileNotFoundError(f"Input model not found: {model}")
+    if model.suffix.lower() not in {".obj", ".fbx"}:
+        raise ValueError("Input must be OBJ or FBX.")
+    if not addon.is_file() or addon.suffix.lower() != ".zip":
+        raise FileNotFoundError(
+            f"Arma 3 Object Builder add-on ZIP not found or not a ZIP file: {addon}"
+        )
+    if not isinstance(timeout, (int, float)) or not math.isfinite(float(timeout)) or timeout <= 0:
+        raise ValueError("Timeout must be a finite positive number.")
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    metadata_path = Path(str(output) + ".meta.json")
+    output.unlink(missing_ok=True)
+    metadata_path.unlink(missing_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="gpt_pipeline_p3d_") as temp:
+        script = Path(temp) / "export_visual_lod.py"
+        script.write_text(_make_script(model, output, addon), encoding="utf-8")
+        command = [
+            str(blender), "--background", "--factory-startup",
+            "--python-exit-code", "1", "--python", str(script)
+        ]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True,
+                                    timeout=timeout, check=False)
+        except subprocess.TimeoutExpired as exc:
+            partial = exc.stderr or exc.stdout or ""
+            if isinstance(partial, bytes):
+                partial = partial.decode("utf-8", errors="replace")
+            raise TimeoutError(
+                f"Blender P3D export exceeded the {timeout}-second timeout. "
+                f"{str(partial)[-4000:]}"
+            ) from exc
+        except OSError as exc:
+            raise RuntimeError(f"Could not start Blender for P3D export: {exc}") from exc
+
+    diagnostics = ((result.stderr or "") + "\n" + (result.stdout or ""))[-10000:]
+    if result.returncode:
+        raise RuntimeError(
+            f"Blender P3D export failed (exit {result.returncode}):\n{diagnostics}"
+        )
+    if not output.is_file() or output.stat().st_size < 8:
+        raise RuntimeError(
+            "Blender returned success but did not create a P3D file.\n" + diagnostics
+        )
+    if output.read_bytes()[:4] != b"MLOD":
+        raise RuntimeError("P3D output does not have the expected MLOD signature.")
+    if not metadata_path.is_file():
+        raise RuntimeError("P3D was written but its validation metadata is missing.")
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f"P3D metadata is invalid: {exc}") from exc
+    if metadata.get("format") != "MLOD" or not metadata.get("round_trip_validated"):
+        raise RuntimeError("P3D exporter did not confirm a successful MLOD round-trip.")
+    return {
+        "status": "exported",
+        "format": "MLOD",
+        "p3d_path": str(output),
+        "metadata_path": str(metadata_path),
+        "lod_count": metadata.get("lod_count", 0),
+        "metadata": metadata,
+        "stdout": (result.stdout or "")[-3000:],
+    }
