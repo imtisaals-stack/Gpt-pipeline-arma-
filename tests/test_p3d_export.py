@@ -26,8 +26,8 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert json.dumps(str(model.resolve())) in script
     assert json.dumps(str(addon.resolve())) in script
     assert "scale_factor = 0.01" in script
-    assert 'source_forward_axis = "-Y"' in script
-    assert 'source_up_axis = "+Z"' in script
+    assert '"source_forward_axis": "-Y"' in script
+    assert '"source_up_axis": "+Z"' in script
     assert "basis @ vertex.co" in script
 
 
