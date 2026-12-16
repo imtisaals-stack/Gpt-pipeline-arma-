@@ -30,6 +30,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  checkpoint: str | None = None,
                  forward_axis: str = "+Y", up_axis: str = "+Z",
                  p3d_addon_zip: str | Path | None = None,
+                 geometry_total_mass: float = 1.0,
                  log: Callable[[str], None] | None = None,
                  progress: Callable[[int], None] | None = None,
                  cancel_check: Callable[[], bool] | None = None) -> dict:
@@ -97,7 +98,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
             report["stages"]["p3d_export"] = export_visual_lod(
                 blender_executable, model, output / f"{model.stem}.p3d",
                 p3d_addon_zip, scale=scale,
-                forward_axis=forward_axis, up_axis=up_axis)
+                forward_axis=forward_axis, up_axis=up_axis,
+                geometry_total_mass=geometry_total_mass)
         else:
             emit("3/4: P3D export skipped (Arma 3 Object Builder ZIP not configured)")
             report["stages"]["p3d_export"] = {
