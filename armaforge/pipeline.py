@@ -129,6 +129,6 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         try:
             _write_report(report_path, report)
         except RuntimeError as report_error:
-            if report["status"] != "failed":
+            if report["status"] not in {"failed", "cancelled"}:
                 raise
             report["report_write_error"] = str(report_error)
