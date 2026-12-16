@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import sys
+from PySide6.QtCore import QObject, QThread, Signal
+from PySide6.QtWidgets import (QApplication, QFileDialog, QFormLayout, QHBoxLayout,
+    QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
+    QTabWidget, QVBoxLayout, QWidget)
+
+from armaforge.config import Settings
+from armaforge.pipeline import run_pipeline
+
+
+class Worker(QObject):
+    log = Signal(str)
+    succeeded = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, model: str, settings: Settings):
+        super().__init__()
+        self.model, self.settings = model, settings
+
+    def run(self):
+        try:
+            result = run_pipeline(self.model, self.settings.blender_executable,
+                self.settings.output_directory,
+                checkpoint=self.settings.segmentation_checkpoint or None,
+                log=self.log.emit)
+            self.succeeded.emit(result)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("GPT Pipeline Arma")
+        self.resize(950, 650)
+        self.settings = Settings.load()
+        self.model_path = ""
+        self.thread = None
+        self.worker = None
+
+        tabs = QTabWidget()
+        tabs.addTab(self._workbench(), "Workbench")
+        tabs.addTab(self._tools(), "External Tools")
+        self.setCentralWidget(tabs)
+
+    def _workbench(self):
+        page, layout = QWidget(), QVBoxLayout()
+        page.setLayout(layout)
+        row = QHBoxLayout()
+        self.model_edit = QLineEdit()
+        self.model_edit.setReadOnly(True)
+        choose = QPushButton("Choose OBJ / FBX")
+        choose.clicked.connect(self._choose_model)
+        row.addWidget(self.model_edit, 1)
+        row.addWidget(choose)
+        layout.addLayout(row)
+        self.log_view = QPlainTextEdit()
+        self.log_view.setReadOnly(True)
+        layout.addWidget(self.log_view, 1)
+        self.run_button = QPushButton("Run pipeline")
+        self.run_button.clicked.connect(self._run)
+        layout.addWidget(self.run_button)
+        return page
+
+    def _tools(self):
+        page, form = QWidget(), QFormLayout()
+        page.setLayout(form)
+        self.blender_edit = QLineEdit(self.settings.blender_executable)
+        browse_blender = QPushButton("Browse")
+        browse_blender.clicked.connect(self._choose_blender)
+        blender_row = QHBoxLayout()
+        blender_row.addWidget(self.blender_edit, 1)
+        blender_row.addWidget(browse_blender)
+        form.addRow("Blender executable", blender_row)
+
+        self.output_edit = QLineEdit(self.settings.output_directory)
+        browse_output = QPushButton("Browse")
+        browse_output.clicked.connect(self._choose_output)
+        output_row = QHBoxLayout()
+        output_row.addWidget(self.output_edit, 1)
+        output_row.addWidget(browse_output)
+        form.addRow("Output directory", output_row)
+
+        self.checkpoint_edit = QLineEdit(self.settings.segmentation_checkpoint)
+        form.addRow("Optional checkpoint", self.checkpoint_edit)
+        save = QPushButton("Save settings")
+        save.clicked.connect(self._save_settings)
+        form.addRow(save)
+        form.addRow(QLabel("Blender must be installed separately."))
+        return page
+
+    def _choose_model(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Choose model", "",
+                                              "3D models (*.obj *.fbx)")
+        if path:
+            self.model_path = path
+            self.model_edit.setText(path)
+
+    def _choose_blender(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Choose Blender executable",
+                                              "", "Applications (*.exe);;All files (*)")
+        if path:
+            self.blender_edit.setText(path)
+
+    def _choose_output(self):
+        path = QFileDialog.getExistingDirectory(self, "Choose output folder")
+        if path:
+            self.output_edit.setText(path)
+
+    def _save_settings(self):
+        self.settings.blender_executable = self.blender_edit.text().strip()
+        self.settings.output_directory = self.output_edit.text().strip()
+        self.settings.segmentation_checkpoint = self.checkpoint_edit.text().strip()
+        try:
+            path = self.settings.save()
+            QMessageBox.information(self, "Settings saved", f"Saved: {path}")
+        except OSError as exc:
+            QMessageBox.critical(self, "Settings error", str(exc))
+
+    def _run(self):
+        if not self.model_path:
+            QMessageBox.warning(self, "Missing input", "Choose an OBJ or FBX file.")
+            return
+        self._save_settings()
+        if not self.settings.blender_executable:
+            QMessageBox.warning(self, "Blender not configured",
+                                "Set the Blender executable under External Tools.")
+            return
+        self.run_button.setEnabled(False)
+        self.log_view.clear()
+        self.thread = QThread(self)
+        self.worker = Worker(self.model_path, self.settings)
+        self.worker.moveToThread(self.thread)
+        self.thread.started.connect(self.worker.run)
+        self.worker.log.connect(self.log_view.appendPlainText)
+        self.worker.succeeded.connect(self._success)
+        self.worker.failed.connect(self._failure)
+        self.worker.succeeded.connect(self.thread.quit)
+        self.worker.failed.connect(self.thread.quit)
+        self.thread.finished.connect(self._cleanup)
+        self.thread.start()
+
+    def _success(self, result):
+        self.log_view.appendPlainText(f"Pipeline status: {result['status']}")
+        self.run_button.setEnabled(True)
+
+    def _failure(self, message):
+        self.log_view.appendPlainText(message)
+        QMessageBox.critical(self, "Pipeline failed", message)
+        self.run_button.setEnabled(True)
+
+    def _cleanup(self):
+        if self.worker:
+            self.worker.deleteLater()
+        if self.thread:
+            self.thread.deleteLater()
+        self.worker = self.thread = None
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = MainWindow()
+    window.show()
+    return app.exec()
