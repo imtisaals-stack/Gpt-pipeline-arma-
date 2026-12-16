@@ -4,9 +4,9 @@ import sys
 from PySide6.QtCore import QObject, QThread, Signal
 from PySide6.QtWidgets import (QApplication, QFileDialog, QFormLayout, QHBoxLayout,
     QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
-    QTabWidget, QVBoxLayout, QWidget)
+    QTabWidget, QVBoxLayout, QWidget, QComboBox)
 
-from armaforge.config import Settings
+from armaforge.config import AXIS_OPTIONS, Settings
 from armaforge.pipeline import run_pipeline
 
 
@@ -24,6 +24,8 @@ class Worker(QObject):
             result = run_pipeline(self.model, self.settings.blender_executable,
                 self.settings.output_directory,
                 checkpoint=self.settings.segmentation_checkpoint or None,
+                forward_axis=self.settings.forward_axis,
+                up_axis=self.settings.up_axis,
                 log=self.log.emit)
             self.succeeded.emit(result)
         except Exception as exc:
@@ -85,6 +87,16 @@ class MainWindow(QMainWindow):
 
         self.checkpoint_edit = QLineEdit(self.settings.segmentation_checkpoint)
         form.addRow("Optional checkpoint", self.checkpoint_edit)
+
+        self.forward_axis_combo = QComboBox()
+        self.forward_axis_combo.addItems(AXIS_OPTIONS)
+        self.forward_axis_combo.setCurrentText(self.settings.forward_axis)
+        form.addRow("Model forward axis", self.forward_axis_combo)
+
+        self.up_axis_combo = QComboBox()
+        self.up_axis_combo.addItems(AXIS_OPTIONS)
+        self.up_axis_combo.setCurrentText(self.settings.up_axis)
+        form.addRow("Model up axis", self.up_axis_combo)
         save = QPushButton("Save settings")
         save.clicked.connect(self._save_settings)
         form.addRow(save)
@@ -113,7 +125,13 @@ class MainWindow(QMainWindow):
         candidate = Settings(
             blender_executable=self.blender_edit.text().strip(),
             output_directory=self.output_edit.text().strip(),
-            segmentation_checkpoint=self.checkpoint_edit.text().strip())
+            segmentation_checkpoint=self.checkpoint_edit.text().strip(),
+            forward_axis=self.forward_axis_combo.currentText(),
+            up_axis=self.up_axis_combo.currentText())
+        if candidate.forward_axis[-1] == candidate.up_axis[-1]:
+            QMessageBox.warning(self, "Invalid coordinate frame",
+                                "Forward and up axes must use different base axes.")
+            return False
         if not candidate.output_directory:
             QMessageBox.warning(self, "Invalid settings", "Output directory cannot be empty.")
             return False
