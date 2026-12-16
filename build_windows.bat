@@ -10,7 +10,6 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed ^
   --name "GPT-Pipeline-Arma" ^
   --collect-all PySide6 ^
   --collect-all shiboken6 ^
-  --collect-all numpy ^
   --hidden-import PySide6.QtCore ^
   --hidden-import PySide6.QtWidgets ^
   main.py
