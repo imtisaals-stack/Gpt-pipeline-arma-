@@ -27,7 +27,9 @@ def test_pipeline_runs_all_stages_and_writes_report(tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "run_segmentation", fake_segment)
     monkeypatch.setattr(pipeline, "export_arma_starters", fake_export)
 
-    report = pipeline.run_pipeline(model, "blender.exe", output, forward_axis="-Y", up_axis="+Z")
+    progress = []
+    report = pipeline.run_pipeline(model, "blender.exe", output, forward_axis="-Y", up_axis="+Z", progress=progress.append)
+    assert progress == [0, 25, 50, 75, 100]
     saved = json.loads((output / "pipeline_report.json").read_text(encoding="utf-8"))
     assert report["status"] == "completed_with_limitations"
     assert saved["status"] == "completed_with_limitations"
@@ -95,3 +97,36 @@ def test_pipeline_runs_optional_p3d_export_when_addon_is_configured(tmp_path, mo
 
     report = pipeline.run_pipeline(model, "blender.exe", output, p3d_addon_zip=addon)
     assert report["stages"]["p3d_export"]["format"] == "MLOD"
+
+
+
+def test_pipeline_cancels_after_current_stage_and_writes_report(tmp_path, monkeypatch):
+    model = tmp_path / "weapon.obj"
+    model.write_text("o weapon\\n", encoding="utf-8")
+    output = tmp_path / "output"
+    cancelled = {"requested": False}
+    calls = {"segmentation": False}
+
+    def fake_extract(blender, source, destination, scale=1.0):
+        np.savez(destination, points=np.array([[0, 0, 0], [1, 1, 1]], dtype=np.float32))
+        cancelled["requested"] = True
+        return {"npz_path": str(destination), "vertex_count": 2}
+
+    def fake_segment(*args, **kwargs):
+        calls["segmentation"] = True
+        raise AssertionError("Segmentation must not start after cancellation.")
+
+    monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
+    monkeypatch.setattr(pipeline, "run_segmentation", fake_segment)
+    progress = []
+    with pytest.raises(pipeline.PipelineCancelled, match="current stage"):
+        pipeline.run_pipeline(
+            model, "blender.exe", output,
+            progress=progress.append,
+            cancel_check=lambda: cancelled["requested"],
+        )
+
+    report = json.loads((output / "pipeline_report.json").read_text(encoding="utf-8"))
+    assert report["status"] == "cancelled"
+    assert calls["segmentation"] is False
+    assert progress == [0, 25]
