@@ -41,6 +41,7 @@ class Worker(QObject):
                 forward_axis=self.settings.forward_axis,
                 up_axis=self.settings.up_axis,
                 scale=float(self.settings.scale_factor),
+                geometry_total_mass=float(self.settings.geometry_mass_kg),
                 p3d_addon_zip=self.settings.p3d_addon_zip or None,
                 log=self.log.emit,
                 progress=self.progress.emit,
@@ -137,6 +138,9 @@ class MainWindow(QMainWindow):
         self.scale_edit = QLineEdit(self.settings.scale_factor)
         form.addRow("Model scale factor", self.scale_edit)
 
+        self.geometry_mass_edit = QLineEdit(self.settings.geometry_mass_kg)
+        form.addRow("Geometry LOD total mass (kg)", self.geometry_mass_edit)
+
         self.p3d_addon_edit = QLineEdit(self.settings.p3d_addon_zip)
         browse_p3d_addon = QPushButton("Browse")
         browse_p3d_addon.clicked.connect(self._choose_p3d_addon)
@@ -190,6 +194,7 @@ class MainWindow(QMainWindow):
             up_axis=self.up_axis_combo.currentText(),
             scale_factor=self.scale_edit.text().strip(),
             p3d_addon_zip=self.p3d_addon_edit.text().strip(),
+            geometry_mass_kg=self.geometry_mass_edit.text().strip(),
         )
         try:
             scale_value = float(candidate.scale_factor)
@@ -206,6 +211,15 @@ class MainWindow(QMainWindow):
             )
             return False
         candidate.scale_factor = str(scale_value)
+        try:
+            geometry_mass = float(candidate.geometry_mass_kg)
+        except ValueError:
+            QMessageBox.warning(self, "Invalid Geometry mass", "Geometry LOD total mass must be a number of at least 0.001 kg.")
+            return False
+        if not math.isfinite(geometry_mass) or geometry_mass < 0.001:
+            QMessageBox.warning(self, "Invalid Geometry mass", "Geometry LOD total mass must be finite and at least 0.001 kg.")
+            return False
+        candidate.geometry_mass_kg = str(geometry_mass)
         if candidate.forward_axis[-1] == candidate.up_axis[-1]:
             QMessageBox.warning(
                 self, "Invalid coordinate frame",
