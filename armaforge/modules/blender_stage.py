@@ -175,7 +175,7 @@ def extract_mesh(blender_executable: str | Path, model_path: str | Path,
     with tempfile.TemporaryDirectory(prefix="gpt_pipeline_arma_") as temp:
         script = Path(temp) / "extract_mesh.py"
         script.write_text(_make_script(model, raw_output, scale), encoding="utf-8")
-        command = [str(blender), "--background", "--factory-startup", "--python", str(script)]
+        command = [str(blender), "--background", "--factory-startup", "--python-exit-code", "1", "--python", str(script)]
         try:
             result = subprocess.run(command, capture_output=True, text=True,
                                     timeout=timeout, check=False)
