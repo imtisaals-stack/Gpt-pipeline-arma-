@@ -257,8 +257,8 @@ metadata = {
         "component_selection": component_group.name,
         "mass_layer": "a3ob_mass",
         "minimum_vertex_mass": imported_min_mass,
-        "total_mass_kg": geometry_total_mass,
-        "imported_total_mass_kg": imported_total_mass,
+        "total_mass_kg": imported_total_mass,
+        "requested_total_mass_kg": geometry_total_mass,
     },
     "lod_resolutions": sorted(
         [int(obj.a3ob_properties_object.resolution) for obj in imported_lods]
@@ -402,7 +402,7 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
     if (str(geometry_validation.get("component_selection", "")).lower() != "component01"
             or geometry_validation.get("mass_layer") != "a3ob_mass"
             or geometry_validation.get("minimum_vertex_mass", 0) < 0.001
-            or abs(geometry_validation.get("total_mass_kg", 0) - geometry_total_mass) > max(0.001, geometry_total_mass * 0.02)) :
+            or abs(geometry_validation.get("total_mass_kg", 0) - geometry_total_mass) > max(0.001, geometry_total_mass * 0.02)):
         raise RuntimeError("P3D Geometry LOD failed component or vertex-mass round-trip validation.")
     return {
         "status": "exported",
