@@ -137,7 +137,7 @@ def extract_mesh(blender_executable: str | Path, model_path: str | Path,
     try:
         validation = _validate_mesh_archive(output)
     except RuntimeError as exc:
-        details = (result.stderr or "") + "\\n" + (result.stdout or "")
+        details = (result.stderr or "") + "\n" + (result.stdout or "")
         details = details[-8000:] if details.strip() else "Blender returned no diagnostic output."
-        raise RuntimeError(f"{exc}\\nBlender diagnostics:\\n{details}") from exc
+        raise RuntimeError(f"{exc}\nBlender diagnostics:\n{details}") from exc
     return {**validation, "stdout": (result.stdout or "")[-3000:]}
