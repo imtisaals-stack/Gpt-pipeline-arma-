@@ -1,6 +1,7 @@
 import json
 import struct
 import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -83,7 +84,6 @@ def test_extract_mesh_nonzero_exit_is_reported(tmp_path, monkeypatch):
 def test_extract_mesh_rejects_missing_output_and_stale_npz(tmp_path, monkeypatch):
     blender, model = _inputs(tmp_path)
     output = tmp_path / "mesh.npz"
-    _write_raw(tmp_path / "old.meshraw")
     np.savez(output, points=np.ones((2, 3)), normals=np.ones((2, 3)))
     monkeypatch.setattr(
         "armaforge.modules.blender_stage.subprocess.run",
