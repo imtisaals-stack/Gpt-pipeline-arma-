@@ -27,6 +27,8 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert json.dumps(str(addon.resolve())) in script
     assert "scale_factor = 0.01" in script
     assert "geometry_total_mass = 1.0" in script
+    assert "generate_fire_geometry = False" in script
+    assert "memory_points = {}" in script
     assert "mass_per_vertex = geometry_total_mass / len(bm.verts)" in script
     assert "visual_lod_ratios = [0.5, 0.25]" in script
     assert "lod_props.resolution = 2 ** lod_index" in script
@@ -49,6 +51,8 @@ def test_export_visual_lod_runs_and_validates_mlod(tmp_path, monkeypatch):
         Path(str(output) + ".meta.json").write_text(json.dumps({
             "format": "MLOD", "lod_count": 4, "lod_types": ["0", "0", "0", "6"],
             "has_geometry_lod": True,
+            "has_fire_geometry_lod": False,
+            "has_memory_lod": False,
             "geometry_lod_round_trip": {
                 "component_selection": "Component01",
                 "mass_layer": "a3ob_mass",
@@ -148,3 +152,21 @@ def test_export_visual_lod_rejects_invalid_geometry_mass(tmp_path, mass):
     with pytest.raises(ValueError, match="Geometry LOD total mass"):
         export_visual_lod(blender, model, tmp_path / "weapon.p3d", addon,
                           geometry_total_mass=mass)
+
+
+def test_export_visual_lod_rejects_invalid_memory_points(tmp_path):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="Memory LOD"):
+        export_visual_lod(
+            blender, model, tmp_path / "weapon.p3d", addon,
+            memory_points={"muzzle": [1, 2]},
+        )
+
+
+def test_export_visual_lod_rejects_non_ascii_memory_selection(tmp_path):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="ASCII"):
+        export_visual_lod(
+            blender, model, tmp_path / "weapon.p3d", addon,
+            memory_points={"müzle": [0, 0, 0]},
+        )
