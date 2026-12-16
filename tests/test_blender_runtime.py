@@ -40,7 +40,7 @@ def test_real_blender_exports_and_reimports_fbx(tmp_path):
         encoding="utf-8",
     )
     created = subprocess.run(
-        [str(BLENDER), "--background", "--factory-startup", "--python", str(export_script)],
+        [str(BLENDER), "--background", "--factory-startup", "--python-exit-code", "1", "--python", str(export_script)],
         capture_output=True, text=True, timeout=180, check=False,
     )
     assert created.returncode == 0, (created.stderr or created.stdout)[-5000:]
