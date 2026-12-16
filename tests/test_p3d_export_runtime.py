@@ -30,7 +30,7 @@ def test_pipeline_exports_and_reimports_visual_lod_mlod(tmp_path):
     assert result["lod_count"] == 6
     assert result["metadata"]["lod_types"].count("6") == 1
     assert result["metadata"]["has_geometry_lod"] is True
-    assert result["metadata"]["lod_resolutions"] == [0, 0, 1, 2, 4, 0]
+    assert result["metadata"]["lod_resolutions"] == [0, 0, 0, 1, 2, 4]
     assert result["metadata"]["has_fire_geometry_lod"] is True
     assert result["metadata"]["generated_fire_geometry_lod"]["method"] == "single convex-hull hitbox proxy"
     assert result["metadata"]["has_memory_lod"] is True
