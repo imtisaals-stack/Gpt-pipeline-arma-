@@ -4,18 +4,23 @@ Windows desktop workbench for a staged Arma 3 asset-preparation workflow.
 
 ## Current scope
 - PySide6 Essentials desktop GUI with Workbench and External Tools settings.
-- Persistent, user-configurable Blender executable, output paths, model forward/up axes, and unit scale factor.
+- Persistent, user-configurable Blender executable, output paths, model forward/up axes, unit scale factor, and optional P3D exporter ZIP.
 - Blender background import of OBJ/FBX and world-space vertex/normal extraction.
 - Blender-to-application mesh transfer uses a compact binary interchange file; NumPy is required only by the main application, not Blender's bundled Python.
 - Output NPZ validation, subprocess timeout/error handling, and pipeline failure reports.
 - Coordinate-frame-aware spatial region labels, with optional PyTorch checkpoint support; axis mapping and scale are configurable in the UI.
+- Optional Arma 3 Object Builder integration that exports an editable MLOD P3D containing one Visual LOD and re-imports it to verify the result.
 - JSON region-centroid reference data, segmentation metadata, and starter config.cpp/RVMAT files.
-- Unit tests, mocked integration tests, GUI construction tests, and real Blender OBJ/FBX integration tests.
+- Unit tests, mocked integration tests, GUI construction tests, and real Blender OBJ/FBX/P3D integration tests.
 
 ## Explicit limitations
-This version does **not** generate a valid Arma P3D, create a memory LOD, build a PBO, or convert textures to PAA. Memory points are exported as JSON only. The PAA-to-PNG project integration is deferred until its interface is provided. The default segmentation is heuristic, not trained AI. It assumes +Y forward and +Z up by default, but both axes can be changed under External Tools. The model scale factor defaults to 1.0; use 0.01 when converting centimetre-sized source coordinates to metres. Region centroids remain in the original Blender world-space coordinates. OBJ and FBX import are tested, but that does not validate Arma toolchain output.
+The P3D exporter currently creates a **single Visual LOD only**. It does not create Geometry, Fire Geometry, or Memory LODs; it does not binarize MLOD to ODOL, build a PBO, or convert textures to PAA. The output is an editable P3D starting point, not a complete game-ready weapon model. Memory-point reference positions are still JSON centroids, not actual Arma memory points. Imported materials may need texture paths and RVMAT configuration.
+
+The default segmentation is heuristic, not trained AI or semantic weapon-part recognition. It assumes +Y forward and +Z up by default, but both axes can be changed under External Tools. The model scale factor defaults to 1.0; use 0.01 when converting centimetre-sized source coordinates to metres. Region centroids remain in the original Blender world-space coordinates.
 
 Blender is an external dependency and must be installed separately. Its executable path is configurable in the application and can be left blank until you configure it.
+
+The P3D exporter uses the third-party **Arma 3 Object Builder** Blender add-on (GPL-3.0), which is not bundled in this repository. Download its ZIP from the [official releases page](https://github.com/MrClock8163/Arma3ObjectBuilder/releases/latest), then select that ZIP under **External Tools → Arma 3 Object Builder ZIP**. If the field is blank, the pipeline skips P3D export and still produces the other outputs.
 
 ## Install
 ```powershell
@@ -26,7 +31,7 @@ pip install -r requirements-dev.txt
 python main.py
 ```
 
-Choose Blender's executable under **External Tools**, choose an OBJ/FBX, then run the pipeline.
+Choose Blender's executable under **External Tools**, optionally select the Arma 3 Object Builder ZIP, choose an OBJ/FBX, then run the pipeline.
 
 ## Checks
 ```powershell
@@ -34,7 +39,7 @@ python -m compileall -q armaforge main.py tests
 python -m pytest -q
 ```
 
-The Windows test suite mocks Blender's process boundary and checks timeout, exit-code, missing-output, malformed-output, stale-output, configuration persistence, GUI construction, and pipeline failure reporting.
+The Windows test suite mocks Blender's process boundary and checks timeout, exit-code, missing-output, malformed-output, stale-output, configuration persistence, GUI construction, coordinate-frame mapping, scale validation, P3D export integration, and pipeline failure reporting.
 
 To run real Blender integration tests on your own machine, set the executable path first:
 
@@ -43,7 +48,14 @@ $env:BLENDER_EXECUTABLE = "C:\Program Files\Blender Foundation\Blender 4.5\blend
 python -m pytest -q tests/test_blender_runtime.py
 ```
 
-The real integration tests import a minimal OBJ fixture and generate/import a test FBX. They are skipped by default when `BLENDER_EXECUTABLE` is not set. GitHub Actions runs these tests against the official Blender 4.5 LTS Linux build as a separate integration job.
+To run the real MLOD export round-trip test as well, set the add-on ZIP path:
+
+```powershell
+$env:A3OB_ADDON_ZIP = "C:\Tools\Arma3ObjectBuilder_2_5_1.zip"
+python -m pytest -q tests/test_p3d_export_runtime.py
+```
+
+GitHub Actions runs real OBJ, FBX, and MLOD P3D round-trip tests against the official Blender 4.5 LTS build.
 
 ## Build
 Run `build_windows.bat`. It creates a PyInstaller one-folder build for diagnosis. A single-file EXE is deliberately deferred until the Windows runtime and packaging checks are complete. Blender is not bundled.
