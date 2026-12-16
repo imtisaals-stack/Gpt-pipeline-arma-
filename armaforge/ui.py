@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import sys
+from pathlib import Path
 from PySide6.QtCore import QObject, QThread, Signal
 from PySide6.QtWidgets import (QApplication, QFileDialog, QFormLayout, QHBoxLayout,
     QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton,
@@ -168,6 +169,14 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Invalid coordinate frame",
                                 "Forward and up axes must use different base axes.")
             return False
+        if candidate.p3d_addon_zip:
+            addon_path = Path(candidate.p3d_addon_zip)
+            if not addon_path.is_file() or addon_path.suffix.lower() != ".zip":
+                QMessageBox.warning(
+                    self, "Invalid P3D add-on",
+                    "Select the Arma 3 Object Builder release ZIP, or leave this field blank."
+                )
+                return False
         if not candidate.output_directory:
             QMessageBox.warning(self, "Invalid settings", "Output directory cannot be empty.")
             return False
