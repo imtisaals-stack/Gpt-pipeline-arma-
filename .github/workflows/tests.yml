@@ -35,13 +35,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install Blender
+      - name: Install Blender 4.5 LTS
         run: |
           sudo apt-get update
-          sudo apt-get install --yes blender
+          sudo apt-get install --yes xz-utils libx11-6 libxext6 libxrender1 libxi6 libxfixes3 libxkbcommon0 libxkbcommon-x11-0 libxxf86vm1 libsm6 libice6 libgl1 libegl1 libwayland-client0 libwayland-egl1 libwayland-cursor0 libdecor-0-0
+          curl --fail --location --silent --show-error https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz --output /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C "$GITHUB_WORKSPACE"
       - name: Install Python test dependencies
         run: python -m pip install --upgrade numpy pytest
-      - name: Run real Blender OBJ integration test
+      - name: Run real Blender OBJ and FBX integration tests
         env:
-          BLENDER_EXECUTABLE: /usr/bin/blender
+          BLENDER_EXECUTABLE: ${{ github.workspace }}/blender-4.5.17-linux-x64/blender
         run: python -m pytest -q tests/test_blender_runtime.py
