@@ -11,6 +11,10 @@ from armaforge.modules.p3d_export import export_visual_lod
 from armaforge.modules.segmentation import build_coordinate_frame, run_segmentation
 
 
+class PipelineCancelled(Exception):
+    """Raised when cancellation is requested at a safe stage boundary."""
+
+
 def _write_report(path: Path, report: dict) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
     try:
@@ -26,7 +30,9 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  checkpoint: str | None = None,
                  forward_axis: str = "+Y", up_axis: str = "+Z",
                  p3d_addon_zip: str | Path | None = None,
-                 log: Callable[[str], None] | None = None) -> dict:
+                 log: Callable[[str], None] | None = None,
+                 progress: Callable[[int], None] | None = None,
+                 cancel_check: Callable[[], bool] | None = None) -> dict:
     model, output = Path(model_path), Path(output_directory)
     coordinate_basis = build_coordinate_frame(forward_axis, up_axis)
     output.mkdir(parents=True, exist_ok=True)
@@ -56,10 +62,24 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         if log:
             log(message)
 
+    def set_progress(value: int):
+        if progress:
+            progress(value)
+
+    def check_cancelled():
+        if cancel_check and cancel_check():
+            raise PipelineCancelled(
+                "Cancellation requested. The pipeline stopped after the current stage."
+            )
+
     try:
+        set_progress(0)
+        check_cancelled()
         emit("1/4: Blender import and mesh extraction")
         report["stages"]["blender"] = extract_mesh(
             blender_executable, model, output / "mesh_data.npz", scale=scale)
+        set_progress(25)
+        check_cancelled()
 
         emit("2/4: Coordinate-aware point segmentation")
         segmented = run_segmentation(
@@ -67,6 +87,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
             forward_axis=forward_axis, up_axis=up_axis)
         report["stages"]["segmentation"] = {
             key: value for key, value in segmented.items() if key != "memory_points"}
+        set_progress(50)
+        check_cancelled()
 
         if p3d_addon_zip:
             emit("3/4: Editable MLOD visual LOD export")
@@ -81,13 +103,22 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                 "reason": "Configure the Arma 3 Object Builder add-on ZIP in External Tools.",
             }
             report["limitations"].append("MLOD P3D export skipped because no add-on ZIP was configured.")
+        set_progress(75)
+        check_cancelled()
 
         emit("4/4: Arma starter config and material reference export")
         report["stages"]["arma_export"] = export_arma_starters(
             output, model.stem, segmented["memory_points"])
+        check_cancelled()
+        set_progress(100)
         report["status"] = "completed_with_limitations"
         emit("Pipeline finished. Inspect generated files and the pipeline report.")
         return report
+    except PipelineCancelled as exc:
+        report["status"] = "cancelled"
+        report["error"] = str(exc)
+        emit(report["error"])
+        raise
     except Exception as exc:
         report["status"] = "failed"
         report["error"] = f"{type(exc).__name__}: {exc}"
