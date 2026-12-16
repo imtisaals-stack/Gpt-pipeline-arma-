@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 from dataclasses import asdict, dataclass
@@ -41,6 +42,12 @@ class Settings:
             if values["forward_axis"] not in AXIS_OPTIONS or values["up_axis"] not in AXIS_OPTIONS:
                 return cls()
             if values["forward_axis"][-1] == values["up_axis"][-1]:
+                return cls()
+            try:
+                scale = float(values["scale_factor"])
+            except ValueError:
+                return cls()
+            if not math.isfinite(scale) or scale <= 0:
                 return cls()
             return cls(**values)
         except (OSError, ValueError, TypeError):
