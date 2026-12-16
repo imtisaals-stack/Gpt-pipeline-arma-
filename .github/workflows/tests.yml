@@ -47,3 +47,11 @@ jobs:
         env:
           BLENDER_EXECUTABLE: ${{ github.workspace }}/blender-4.5.17-linux-x64/blender
         run: python -m pytest -q tests/test_blender_runtime.py
+      - name: Download Arma 3 Object Builder add-on
+        run: |
+          curl --fail --location --silent --show-error https://github.com/MrClock8163/Arma3ObjectBuilder/releases/download/v2.5.1/Arma3ObjectBuilder_2_5_1.zip --output "$RUNNER_TEMP/Arma3ObjectBuilder_2_5_1.zip"
+      - name: Run MLOD P3D export and re-import test
+        env:
+          BLENDER_EXECUTABLE: ${{ github.workspace }}/blender-4.5.17-linux-x64/blender
+          A3OB_ADDON_ZIP: ${{ runner.temp }}/Arma3ObjectBuilder_2_5_1.zip
+        run: python -m pytest -q tests/test_p3d_export_runtime.py
