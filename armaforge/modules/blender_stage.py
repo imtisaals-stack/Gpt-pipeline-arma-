@@ -4,6 +4,7 @@ import json
 import math
 import subprocess
 import tempfile
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -83,7 +84,7 @@ def _validate_mesh_archive(path: Path) -> dict:
                 raise ValueError("NPZ must contain points and normals arrays.")
             points = np.asarray(archive["points"])
             normals = np.asarray(archive["normals"])
-    except (OSError, ValueError, EOFError) as exc:
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile) as exc:
         raise RuntimeError(f"Blender output is not a valid mesh NPZ: {exc}") from exc
     if points.ndim != 2 or points.shape[1] != 3 or len(points) == 0:
         raise RuntimeError("Blender output points must be a non-empty Nx3 array.")
@@ -106,9 +107,12 @@ def extract_mesh(blender_executable: str | Path, model_path: str | Path,
         raise ValueError("Input must be OBJ or FBX.")
     if not math.isfinite(float(scale)) or scale <= 0:
         raise ValueError("Scale must be a finite positive number.")
-    if not isinstance(timeout, (int, float)) or timeout <= 0:
+    if not isinstance(timeout, (int, float)) or not math.isfinite(float(timeout)) or timeout <= 0:
         raise ValueError("Timeout must be positive.")
     output.parent.mkdir(parents=True, exist_ok=True)
+    # Never accept a stale NPZ left by an earlier run as this run's output.
+    output.unlink(missing_ok=True)
+    Path(str(output) + ".meta.json").unlink(missing_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="gpt_pipeline_arma_") as temp:
         script = Path(temp) / "extract_mesh.py"
