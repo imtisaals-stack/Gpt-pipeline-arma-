@@ -10,6 +10,16 @@ from armaforge.modules.blender_stage import extract_mesh
 from armaforge.modules.segmentation import run_segmentation
 
 
+def _write_report(path: Path, report: dict) -> None:
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    try:
+        temporary.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        temporary.replace(path)
+    except OSError as exc:
+        temporary.unlink(missing_ok=True)
+        raise RuntimeError(f"Could not write pipeline report '{path}': {exc}") from exc
+
+
 def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  output_directory: str | Path, scale: float = 1.0,
                  checkpoint: str | None = None,
@@ -49,4 +59,10 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         raise
     finally:
         report["finished_at"] = datetime.now(timezone.utc).isoformat()
-        report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        try:
+            _write_report(report_path, report)
+        except RuntimeError as report_error:
+            # Preserve the original stage exception rather than masking it.
+            if report["status"] != "failed":
+                raise
+            report["report_write_error"] = str(report_error)
