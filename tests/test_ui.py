@@ -32,6 +32,8 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     window.blender_edit.setText(r"C:\Tools\Blender\blender.exe")
     window.output_edit.setText(str(tmp_path / "projects"))
     window.checkpoint_edit.setText(str(tmp_path / "weights.pt"))
+    window.forward_axis_combo.setCurrentText("-Y")
+    window.up_axis_combo.setCurrentText("+Z")
     saved = {}
     monkeypatch.setattr(Settings, "save", lambda self: saved.setdefault("settings", self) and tmp_path / "settings.json")
     monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: QMessageBox.Ok)
@@ -40,4 +42,6 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     assert saved["settings"].blender_executable == r"C:\Tools\Blender\blender.exe"
     assert saved["settings"].output_directory == str(tmp_path / "projects")
     assert saved["settings"].segmentation_checkpoint == str(tmp_path / "weights.pt")
+    assert saved["settings"].forward_axis == "-Y"
+    assert saved["settings"].up_axis == "+Z"
     window.close()
