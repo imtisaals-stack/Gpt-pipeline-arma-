@@ -46,7 +46,13 @@ def test_export_visual_lod_runs_and_validates_mlod(tmp_path, monkeypatch):
         output.write_bytes(b"MLOD" + b"test")
         Path(str(output) + ".meta.json").write_text(json.dumps({
             "format": "MLOD", "lod_count": 4, "lod_types": ["0", "0", "0", "6"],
-            "has_geometry_lod": True, "lod_resolutions": [0, 1, 2, 4],
+            "has_geometry_lod": True,
+            "geometry_lod_round_trip": {
+                "component_selection": "Component01",
+                "mass_layer": "a3ob_mass",
+                "minimum_vertex_mass": 1.0,
+            },
+            "lod_resolutions": [0, 1, 2, 4],
             "round_trip_validated": True,
         }), encoding="utf-8")
         return subprocess.CompletedProcess(command, 0, "round-trip ok", "")
@@ -116,6 +122,11 @@ def test_export_visual_lod_allows_only_primary_lod(tmp_path, monkeypatch):
         Path(str(output) + ".meta.json").write_text(json.dumps({
             "format": "MLOD", "lod_count": 2,
             "lod_resolutions": [0, 1], "has_geometry_lod": True,
+            "geometry_lod_round_trip": {
+                "component_selection": "Component01",
+                "mass_layer": "a3ob_mass",
+                "minimum_vertex_mass": 1.0,
+            },
             "round_trip_validated": True,
         }), encoding="utf-8")
         return subprocess.CompletedProcess(command, 0, "ok", "")
