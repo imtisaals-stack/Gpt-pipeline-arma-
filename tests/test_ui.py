@@ -35,7 +35,9 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     window.forward_axis_combo.setCurrentText("-Y")
     window.up_axis_combo.setCurrentText("+Z")
     window.scale_edit.setText("0.01")
-    window.p3d_addon_edit.setText(str(tmp_path / "Arma3ObjectBuilder.zip"))
+    addon_path = tmp_path / "Arma3ObjectBuilder.zip"
+    addon_path.write_bytes(b"zip placeholder")
+    window.p3d_addon_edit.setText(str(addon_path))
     saved = {}
     monkeypatch.setattr(Settings, "save", lambda self: saved.setdefault("settings", self) and tmp_path / "settings.json")
     monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: QMessageBox.Ok)
@@ -60,4 +62,17 @@ def test_invalid_scale_is_rejected_before_saving(app, monkeypatch):
     monkeypatch.setattr(Settings, "save", lambda self: (_ for _ in ()).throw(AssertionError("must not save")))
     assert window._save_settings() is False
     assert warnings == ["Invalid scale"]
+    window.close()
+
+
+
+def test_invalid_p3d_addon_path_is_rejected(app, monkeypatch, tmp_path):
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings()))
+    window = MainWindow()
+    window.p3d_addon_edit.setText(str(tmp_path / "missing.zip"))
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: warnings.append(args[1]))
+    monkeypatch.setattr(Settings, "save", lambda self: (_ for _ in ()).throw(AssertionError("must not save")))
+    assert window._save_settings() is False
+    assert warnings == ["Invalid P3D add-on"]
     window.close()
