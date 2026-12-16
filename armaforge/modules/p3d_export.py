@@ -6,14 +6,19 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from armaforge.modules.segmentation import build_coordinate_frame
+
 
 P3D_EXPORT_SCRIPT = r'''
 import bpy
 import json
+from mathutils import Matrix
 
 model_path = __MODEL_PATH__
 output_path = __OUTPUT_PATH__
 addon_zip = __ADDON_ZIP__
+scale_factor = __SCALE_FACTOR__
+basis = Matrix(__BASIS_MATRIX__).transposed()
 
 install_result = bpy.ops.preferences.addon_install(filepath=addon_zip, overwrite=True)
 if 'FINISHED' not in install_result:
@@ -58,6 +63,15 @@ if len(mesh_objects) > 1:
 active.name = "VisualLOD"
 active.data.name = "VisualLODMesh"
 active.parent = None
+
+# Bake imported object transforms first so the P3D LOD origin remains at
+# the model origin. Then map the selected source axes to canonical +Y forward,
+# +Z up and apply the user-selected unit scale.
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+for vertex in active.data.vertices:
+    vertex.co = (basis @ vertex.co) * scale_factor
+active.data.update()
+
 lod_props = active.a3ob_properties_object
 lod_props.is_a3_lod = True
 lod_props.lod = "0"
@@ -109,6 +123,14 @@ metadata = {
     "blender_version": bpy.app.version_string,
     "exporter": "Arma 3 Object Builder",
     "exporter_version": list(Arma3ObjectBuilder.bl_info["version"]),
+    "scale_factor": scale_factor,
+    "coordinate_frame": {
+        "source_forward_axis": __FORWARD_AXIS__,
+        "source_up_axis": __UP_AXIS__,
+        "target_forward_axis": "+Y",
+        "target_up_axis": "+Z",
+        "basis_matrix": __BASIS_MATRIX__,
+    },
     "round_trip_validated": True,
     "limitations": [
         "Visual LOD only",
@@ -122,16 +144,23 @@ with open(output_path + ".meta.json", "w", encoding="utf-8") as handle:
 '''
 
 
-def _make_script(model: Path, output: Path, addon_zip: Path) -> str:
+def _make_script(model: Path, output: Path, addon_zip: Path,
+                 basis: list[list[float]], scale: float,
+                 forward_axis: str, up_axis: str) -> str:
     return (P3D_EXPORT_SCRIPT
             .replace("__MODEL_PATH__", json.dumps(str(model.resolve())))
             .replace("__OUTPUT_PATH__", json.dumps(str(output.resolve())))
-            .replace("__ADDON_ZIP__", json.dumps(str(addon_zip.resolve()))))
+            .replace("__ADDON_ZIP__", json.dumps(str(addon_zip.resolve())))
+            .replace("__SCALE_FACTOR__", repr(float(scale)))
+            .replace("__BASIS_MATRIX__", json.dumps(basis))
+            .replace("__FORWARD_AXIS__", json.dumps(forward_axis))
+            .replace("__UP_AXIS__", json.dumps(up_axis)))
 
 
 def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
                       output_p3d: str | Path, addon_zip: str | Path,
-                      timeout: int = 600) -> dict:
+                      scale: float = 1.0, forward_axis: str = "+Y",
+                      up_axis: str = "+Z", timeout: int = 600) -> dict:
     blender, model, output, addon = (
         Path(blender_executable), Path(model_path), Path(output_p3d), Path(addon_zip)
     )
@@ -145,9 +174,12 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
         raise FileNotFoundError(
             f"Arma 3 Object Builder add-on ZIP not found or not a ZIP file: {addon}"
         )
+    if not math.isfinite(float(scale)) or scale <= 0:
+        raise ValueError("Scale must be a finite positive number.")
     if not isinstance(timeout, (int, float)) or not math.isfinite(float(timeout)) or timeout <= 0:
         raise ValueError("Timeout must be a finite positive number.")
 
+    basis = build_coordinate_frame(forward_axis, up_axis).tolist()
     output.parent.mkdir(parents=True, exist_ok=True)
     metadata_path = Path(str(output) + ".meta.json")
     output.unlink(missing_ok=True)
@@ -155,7 +187,10 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
 
     with tempfile.TemporaryDirectory(prefix="gpt_pipeline_p3d_") as temp:
         script = Path(temp) / "export_visual_lod.py"
-        script.write_text(_make_script(model, output, addon), encoding="utf-8")
+        script.write_text(
+            _make_script(model, output, addon, basis, scale, forward_axis, up_axis),
+            encoding="utf-8",
+        )
         command = [
             str(blender), "--background", "--factory-startup",
             "--python-exit-code", "1", "--python", str(script)
