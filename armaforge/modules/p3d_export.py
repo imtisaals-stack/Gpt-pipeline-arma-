@@ -18,6 +18,7 @@ model_path = __MODEL_PATH__
 output_path = __OUTPUT_PATH__
 addon_zip = __ADDON_ZIP__
 scale_factor = __SCALE_FACTOR__
+visual_lod_ratios = __VISUAL_LOD_RATIOS__
 basis = Matrix(__BASIS_MATRIX__).transposed()
 
 install_result = bpy.ops.preferences.addon_install(filepath=addon_zip, overwrite=True)
@@ -82,6 +83,31 @@ polygon_count = len(active.data.polygons)
 if vertex_count == 0 or polygon_count == 0:
     raise RuntimeError("The imported visual LOD has no usable vertices or faces.")
 
+# Generate additional visual-resolution LODs from independent mesh copies.
+# Decimate provides a starting point; each LOD still needs manual review.
+lod_objects = [active]
+for lod_index, ratio in enumerate(visual_lod_ratios, start=1):
+    lod_object = active.copy()
+    lod_object.data = active.data.copy()
+    lod_object.name = "VisualLOD_%d" % lod_index
+    lod_object.data.name = "VisualLODMesh_%d" % lod_index
+    bpy.context.collection.objects.link(lod_object)
+
+    decimate = lod_object.modifiers.new("ArmaForge_Decimate", "DECIMATE")
+    decimate.decimate_type = "COLLAPSE"
+    decimate.ratio = float(ratio)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    lod_object.select_set(True)
+    bpy.context.view_layer.objects.active = lod_object
+    bpy.ops.object.modifier_apply(modifier=decimate.name)
+
+    lod_props = lod_object.a3ob_properties_object
+    lod_props.is_a3_lod = True
+    lod_props.lod = "0"
+    lod_props.resolution = 2 ** lod_index
+    lod_objects.append(lod_object)
+
 export_result = bpy.ops.a3ob.export_p3d(
     filepath=output_path,
     validate_meshes=True,
@@ -116,6 +142,17 @@ metadata = {
     "format": "MLOD",
     "lod_count": len(imported_lods),
     "lod_types": [str(obj.a3ob_properties_object.lod) for obj in imported_lods],
+    "lod_resolutions": sorted(
+        [int(obj.a3ob_properties_object.resolution) for obj in imported_lods]
+    ),
+    "generated_visual_lods": [
+        {
+            "resolution": int(obj.a3ob_properties_object.resolution),
+            "vertex_count": len(obj.data.vertices),
+            "polygon_count": len(obj.data.polygons),
+        }
+        for obj in lod_objects
+    ],
     "source_model": model_path,
     "source_mesh_objects": len(mesh_objects),
     "source_vertex_count": vertex_count,
@@ -146,12 +183,14 @@ with open(output_path + ".meta.json", "w", encoding="utf-8") as handle:
 
 def _make_script(model: Path, output: Path, addon_zip: Path,
                  basis: list[list[float]], scale: float,
-                 forward_axis: str, up_axis: str) -> str:
+                 forward_axis: str, up_axis: str,
+                 visual_lod_ratios: tuple[float, ...] = (0.5, 0.25)) -> str:
     return (P3D_EXPORT_SCRIPT
             .replace("__MODEL_PATH__", json.dumps(str(model.resolve())))
             .replace("__OUTPUT_PATH__", json.dumps(str(output.resolve())))
             .replace("__ADDON_ZIP__", json.dumps(str(addon_zip.resolve())))
             .replace("__SCALE_FACTOR__", repr(float(scale)))
+            .replace("__VISUAL_LOD_RATIOS__", json.dumps(list(visual_lod_ratios)))
             .replace("__BASIS_MATRIX__", json.dumps(basis))
             .replace("__FORWARD_AXIS__", json.dumps(forward_axis))
             .replace("__UP_AXIS__", json.dumps(up_axis)))
@@ -160,7 +199,8 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
 def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
                       output_p3d: str | Path, addon_zip: str | Path,
                       scale: float = 1.0, forward_axis: str = "+Y",
-                      up_axis: str = "+Z", timeout: int = 600) -> dict:
+                      up_axis: str = "+Z", timeout: int = 600,
+                      visual_lod_ratios: tuple[float, ...] = (0.5, 0.25)) -> dict:
     blender, model, output, addon = (
         Path(blender_executable), Path(model_path), Path(output_p3d), Path(addon_zip)
     )
@@ -179,6 +219,13 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
     if not isinstance(timeout, (int, float)) or not math.isfinite(float(timeout)) or timeout <= 0:
         raise ValueError("Timeout must be a finite positive number.")
 
+    if not isinstance(visual_lod_ratios, (tuple, list)):
+        raise ValueError("Visual LOD ratios must be a tuple or list of numbers.")
+    ratios = [float(value) for value in visual_lod_ratios]
+    if any(not math.isfinite(value) or value <= 0 or value >= 1 for value in ratios):
+        raise ValueError("Each visual LOD ratio must be finite and strictly between 0 and 1.")
+    if any(ratios[index] <= ratios[index + 1] for index in range(len(ratios) - 1)):
+        raise ValueError("Visual LOD ratios must be in strictly descending order.")
     basis = build_coordinate_frame(forward_axis, up_axis).tolist()
     output.parent.mkdir(parents=True, exist_ok=True)
     metadata_path = Path(str(output) + ".meta.json")
@@ -188,7 +235,7 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
     with tempfile.TemporaryDirectory(prefix="gpt_pipeline_p3d_") as temp:
         script = Path(temp) / "export_visual_lod.py"
         script.write_text(
-            _make_script(model, output, addon, basis, scale, forward_axis, up_axis),
+            _make_script(model, output, addon, basis, scale, forward_axis, up_axis, tuple(ratios)),
             encoding="utf-8",
         )
         command = [
