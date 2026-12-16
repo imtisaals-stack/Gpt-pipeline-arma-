@@ -244,6 +244,7 @@ try:
     )
     if imported_min_mass < 0.001:
         raise RuntimeError("Re-imported Geometry LOD contains unweighted vertices.")
+    imported_total_mass = sum(vertex[imported_mass_layer] for vertex in mass_check.verts)
 finally:
     mass_check.free()
 
@@ -257,7 +258,7 @@ metadata = {
         "mass_layer": "a3ob_mass",
         "minimum_vertex_mass": imported_min_mass,
         "total_mass_kg": geometry_total_mass,
-        "imported_total_mass_kg": sum(vertex[imported_mass_layer] for vertex in mass_check.verts),
+        "imported_total_mass_kg": imported_total_mass,
     },
     "lod_resolutions": sorted(
         [int(obj.a3ob_properties_object.resolution) for obj in imported_lods]
