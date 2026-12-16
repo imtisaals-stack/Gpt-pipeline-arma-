@@ -49,3 +49,20 @@ def test_pipeline_records_failure_without_masking_original_error(tmp_path, monke
     report = json.loads((output / "pipeline_report.json").read_text(encoding="utf-8"))
     assert report["status"] == "failed"
     assert "simulated Blender failure" in report["error"]
+
+
+def test_pipeline_rejects_invalid_axes_before_blender(tmp_path, monkeypatch):
+    model = tmp_path / "weapon.obj"
+    model.write_text("o weapon\\n", encoding="utf-8")
+    output = tmp_path / "output"
+    called = {"extract": False}
+
+    def unexpected_extract(*args, **kwargs):
+        called["extract"] = True
+        raise AssertionError("Blender must not run for an invalid coordinate frame.")
+
+    monkeypatch.setattr(pipeline, "extract_mesh", unexpected_extract)
+    with pytest.raises(ValueError, match="perpendicular"):
+        pipeline.run_pipeline(model, "blender.exe", output,
+                              forward_axis="+Y", up_axis="-Y")
+    assert not called["extract"]
