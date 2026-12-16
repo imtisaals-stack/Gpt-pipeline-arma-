@@ -55,7 +55,7 @@ def test_addon_exports_and_reimports_minimal_mlod_p3d(tmp_path):
         encoding="utf-8",
     )
     result = subprocess.run(
-        [str(BLENDER), "--background", "--factory-startup", "--python", str(script)],
+        [str(BLENDER), "--background", "--factory-startup", "--python-exit-code", "1", "--python", str(script)],
         capture_output=True, text=True, timeout=240, check=False,
     )
     diagnostics = (result.stderr or "") + "\n" + (result.stdout or "")
