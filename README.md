@@ -8,7 +8,7 @@ Windows desktop workbench for a staged Arma 3 asset-preparation workflow.
 - Blender background import of OBJ/FBX and vertex/normal extraction to NPZ.
 - Coarse heuristic point labels, with optional PyTorch checkpoint support.
 - JSON memory-point *reference data* and starter config.cpp/RVMAT files.
-- Pipeline report, unit tests, and Windows build script.
+- Pipeline report, unit tests, mocked integration tests, and an opt-in real-Blender test.
 
 ## Explicit limitations
 This version does **not** generate a valid Arma P3D, create a memory LOD, build a PBO, or convert textures to PAA. Memory points are exported as JSON only. The PAA-to-PNG project integration is deferred until its interface is provided. The default segmentation is heuristic, not trained AI.
@@ -28,9 +28,18 @@ Choose Blender's executable under **External Tools**, choose an OBJ/FBX, then ru
 
 ## Checks
 ```powershell
-python -m compileall -q armaforge main.py
+python -m compileall -q armaforge main.py tests
 python -m pytest -q
 ```
+
+The standard test suite mocks Blender's process boundary and checks timeout, exit-code, missing-output, malformed-output, configuration persistence, and pipeline failure reporting. To run a real Blender integration test, set the executable path first:
+
+```powershell
+$env:BLENDER_EXECUTABLE = "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe"
+python -m pytest -q tests/test_blender_runtime.py
+```
+
+The real integration test imports a minimal OBJ fixture and validates the generated NPZ. It is skipped by default when `BLENDER_EXECUTABLE` is not set. It does not yet validate FBX import or Arma toolchain output.
 
 ## Build
 Run `build_windows.bat`. It creates a PyInstaller one-folder build for diagnosis. A single-file EXE is deliberately deferred until runtime testing is successful. Blender is not bundled.
