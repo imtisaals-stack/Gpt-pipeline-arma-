@@ -1,16 +1,25 @@
+import json
+import struct
 import subprocess
 
 import numpy as np
 import pytest
 
 from armaforge.modules.blender_stage import (
-    _make_script, _validate_mesh_archive, extract_mesh,
+    _convert_blender_raw, _make_script, _validate_mesh_archive, extract_mesh,
 )
 
 
-def _write_archive(path):
-    points = np.array([[0, 0, 0], [1, 2, 3]], dtype=np.float32)
-    np.savez_compressed(path, points=points, normals=points)
+def _write_raw(path):
+    points = np.array([[0, 0, 0], [1, 2, 3]], dtype="<f4")
+    with path.open("wb") as handle:
+        handle.write(struct.pack("<I", len(points)))
+        points.tofile(handle)
+        points.tofile(handle)
+    Path(str(path) + ".meta.json").write_text(
+        json.dumps({"mesh_objects": 1, "blender_version": "test"}),
+        encoding="utf-8",
+    )
 
 
 def _inputs(tmp_path):
@@ -23,12 +32,13 @@ def _inputs(tmp_path):
 
 def test_script_quotes_paths_and_uses_safe_normal_transform(tmp_path):
     model = tmp_path / 'model "quoted".obj'
-    output = tmp_path / "mesh.npz"
+    output = tmp_path / "mesh.meshraw"
     script = _make_script(model, output, 0.01)
-    import json
     assert f"model_path = {json.dumps(str(model.resolve()))}" in script
     assert "inverted().transposed()" in script
     assert "0.01" in script
+    assert "import numpy" not in script
+    assert "array.array" in script
 
 
 def test_extract_mesh_runs_and_validates_output(tmp_path, monkeypatch):
@@ -36,13 +46,17 @@ def test_extract_mesh_runs_and_validates_output(tmp_path, monkeypatch):
     output = tmp_path / "out" / "mesh.npz"
 
     def fake_run(command, **kwargs):
-        _write_archive(output)
+        _write_raw(output.with_suffix(".meshraw"))
         return subprocess.CompletedProcess(command, 0, "done", "")
 
     monkeypatch.setattr("armaforge.modules.blender_stage.subprocess.run", fake_run)
     result = extract_mesh(blender, model, output)
     assert result["vertex_count"] == 2
     assert result["npz_path"] == str(output)
+    assert result["metadata"]["blender_version"] == "test"
+    with np.load(output, allow_pickle=False) as archive:
+        assert archive["points"].shape == (2, 3)
+        assert archive["normals"].shape == (2, 3)
 
 
 def test_extract_mesh_timeout_is_reported(tmp_path, monkeypatch):
@@ -66,14 +80,25 @@ def test_extract_mesh_nonzero_exit_is_reported(tmp_path, monkeypatch):
         extract_mesh(blender, model, tmp_path / "mesh.npz")
 
 
-def test_extract_mesh_rejects_missing_output(tmp_path, monkeypatch):
+def test_extract_mesh_rejects_missing_output_and_stale_npz(tmp_path, monkeypatch):
     blender, model = _inputs(tmp_path)
+    output = tmp_path / "mesh.npz"
+    _write_raw(tmp_path / "old.meshraw")
+    np.savez(output, points=np.ones((2, 3)), normals=np.ones((2, 3)))
     monkeypatch.setattr(
         "armaforge.modules.blender_stage.subprocess.run",
         lambda command, **kwargs: subprocess.CompletedProcess(command, 0, "", ""),
     )
     with pytest.raises(RuntimeError, match="did not create"):
-        extract_mesh(blender, model, tmp_path / "mesh.npz")
+        extract_mesh(blender, model, output)
+    assert not output.exists()
+
+
+def test_raw_converter_rejects_truncated_data(tmp_path):
+    raw = tmp_path / "broken.meshraw"
+    raw.write_bytes(struct.pack("<I", 2) + b"\x00\x00")
+    with pytest.raises(RuntimeError, match="truncated or malformed"):
+        _convert_blender_raw(raw, tmp_path / "mesh.npz", tmp_path / "missing.json")
 
 
 def test_archive_rejects_invalid_shapes(tmp_path):
