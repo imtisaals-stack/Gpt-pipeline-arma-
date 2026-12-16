@@ -169,8 +169,15 @@ generated_visual_lods = [
         "vertex_count": len(obj.data.vertices),
         "polygon_count": len(obj.data.polygons),
     }
-    for obj in lod_objects + [geometry]
+    for obj in lod_objects
 ]
+generated_geometry_lod = {
+    "vertex_count": len(geometry.data.vertices),
+    "polygon_count": len(geometry.data.polygons),
+    "component_selection": "Component01",
+    "mass_layer": "a3ob_mass",
+    "mass_per_vertex": 1.0,
+}
 
 export_result = bpy.ops.a3ob.export_p3d(
     filepath=output_path,
@@ -211,13 +218,7 @@ metadata = {
         [int(obj.a3ob_properties_object.resolution) for obj in imported_lods]
     ),
     "generated_visual_lods": generated_visual_lods,
-    "generated_geometry_lod": {
-        "vertex_count": len(geometry.data.vertices),
-        "polygon_count": len(geometry.data.polygons),
-        "component_selection": "Component01",
-        "mass_layer": "a3ob_mass",
-        "mass_per_vertex": 1.0,
-    },
+    "generated_geometry_lod": generated_geometry_lod,
     "source_model": model_path,
     "source_mesh_objects": len(mesh_objects),
     "source_vertex_count": vertex_count,
