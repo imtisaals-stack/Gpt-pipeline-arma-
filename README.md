@@ -9,16 +9,16 @@ Windows desktop workbench for a staged Arma 3 asset-preparation workflow.
 - Blender-to-application mesh transfer uses a compact binary interchange file; NumPy is required only by the main application, not Blender's bundled Python.
 - Output NPZ validation, subprocess timeout/error handling, and pipeline failure reports.
 - Coordinate-frame-aware spatial region labels, with optional PyTorch checkpoint support; axis mapping and scale are configurable in the UI.
-- Optional Arma 3 Object Builder integration that exports an editable MLOD P3D containing one Visual LOD and re-imports it to verify the result.
+- Optional Arma 3 Object Builder integration that exports an editable MLOD P3D with three generated Visual-resolution LODs (ratios 1.0, 0.5, 0.25) and re-imports it to verify the result.
 - Optional Arma 3 Object Builder integration that exports an editable MLOD P3D containing one Visual LOD and re-imports it to verify the result.
 - JSON region-centroid reference data, segmentation metadata, and starter config.cpp/RVMAT files.
 - Stage-milestone progress reporting, safe-boundary cancellation, and a single-file Windows EXE build with a startup smoke test.
-- Unit tests, mocked integration tests, GUI construction tests, and real Blender OBJ/FBX/P3D integration tests.
+- Unit tests, mocked integration tests, GUI construction tests, and real Blender OBJ/FBX and multi-resolution MLOD P3D integration tests.
 
 ## Explicit limitations
-The P3D exporter currently creates a **single Visual LOD only**. It does not create Geometry, Fire Geometry, or Memory LODs; it does not binarize MLOD to ODOL, build a PBO, or convert textures to PAA. The output is an editable P3D starting point, not a complete game-ready weapon model. Memory-point reference positions are still JSON centroids, not actual Arma memory points. Imported materials may need texture paths and RVMAT configuration.
+The P3D exporter currently creates a **three-level Visual LOD set** by duplicating the imported mesh and applying Blender's Decimate modifier at configurable ratios. These are starting LODs and require visual/topology review; they are not hand-optimized. It does not create Geometry, Fire Geometry, or Memory LODs; it does not binarize MLOD to ODOL, build a PBO, or convert textures to PAA. The output is an editable P3D starting point, not a complete game-ready weapon model. Memory-point reference positions are still JSON centroids, not actual Arma memory points. Imported materials may need texture paths and RVMAT configuration.
 
-The default segmentation is heuristic, not trained AI or semantic weapon-part recognition. It assumes +Y forward and +Z up by default, but both axes can be changed under External Tools. The model scale factor defaults to 1.0; use 0.01 when converting centimetre-sized source coordinates to metres. Region centroids remain in the original Blender world-space coordinates.
+The default segmentation is heuristic, not trained AI or semantic weapon-part recognition. Visual LOD reduction currently uses fixed default ratios of 0.5 and 0.25 in addition to the full-resolution mesh; the export function accepts custom strictly descending ratios. It assumes +Y forward and +Z up by default, but both axes can be changed under External Tools. The model scale factor defaults to 1.0; use 0.01 when converting centimetre-sized source coordinates to metres. Region centroids remain in the original Blender world-space coordinates.
 
 Blender is an external dependency and must be installed separately. Its executable path is configurable in the application and can be left blank until you configure it.
 
