@@ -35,6 +35,7 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     window.forward_axis_combo.setCurrentText("-Y")
     window.up_axis_combo.setCurrentText("+Z")
     window.scale_edit.setText("0.01")
+    window.p3d_addon_edit.setText(str(tmp_path / "Arma3ObjectBuilder.zip"))
     saved = {}
     monkeypatch.setattr(Settings, "save", lambda self: saved.setdefault("settings", self) and tmp_path / "settings.json")
     monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: QMessageBox.Ok)
@@ -46,6 +47,7 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     assert saved["settings"].forward_axis == "-Y"
     assert saved["settings"].up_axis == "+Z"
     assert saved["settings"].scale_factor == "0.01"
+    assert saved["settings"].p3d_addon_zip == str(tmp_path / "Arma3ObjectBuilder.zip")
     window.close()
 
 
