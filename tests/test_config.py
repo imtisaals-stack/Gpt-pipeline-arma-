@@ -8,7 +8,7 @@ from armaforge.config import Settings
 def test_settings_round_trip(tmp_path, monkeypatch):
     target = tmp_path / "settings.json"
     monkeypatch.setattr("armaforge.config.settings_path", lambda: target)
-    settings = Settings("C:/Blender/blender.exe", "D:/Projects", "D:/model.pt", "-Y", "+Z", "0.01")
+    settings = Settings("C:/Blender/blender.exe", "D:/Projects", "D:/model.pt", "-Y", "+Z", "0.01", "D:/Arma3ObjectBuilder.zip")
     settings.save()
     assert Settings.load() == settings
 
