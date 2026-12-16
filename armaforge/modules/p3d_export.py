@@ -222,7 +222,10 @@ imported_geometry = next(
 if imported_geometry is None:
     raise RuntimeError("Geometry LOD is missing after P3D re-import.")
 
-component_group = imported_geometry.vertex_groups.get("Component01")
+component_group = next(
+    (group for group in imported_geometry.vertex_groups if group.name.lower() == "component01"),
+    None,
+)
 if component_group is None:
     raise RuntimeError("Geometry LOD lost its Component01 selection during export.")
 
