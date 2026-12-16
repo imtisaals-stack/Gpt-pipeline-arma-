@@ -1,0 +1,43 @@
+import os
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from armaforge.config import Settings
+from armaforge.ui import MainWindow
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def test_main_window_builds_workbench_and_external_tools(app, monkeypatch):
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings()))
+    window = MainWindow()
+    tabs = window.centralWidget()
+    assert tabs.count() == 2
+    assert tabs.tabText(0) == "Workbench"
+    assert tabs.tabText(1) == "External Tools"
+    assert window.blender_edit.text() == ""
+    window.close()
+
+
+def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings()))
+    window = MainWindow()
+    window.blender_edit.setText(r"C:\Tools\Blender\blender.exe")
+    window.output_edit.setText(str(tmp_path / "projects"))
+    window.checkpoint_edit.setText(str(tmp_path / "weights.pt"))
+    saved = {}
+    monkeypatch.setattr(Settings, "save", lambda self: saved.setdefault("settings", self) and tmp_path / "settings.json")
+    monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: QMessageBox.Ok)
+
+    assert window._save_settings() is True
+    assert saved["settings"].blender_executable == r"C:\Tools\Blender\blender.exe"
+    assert saved["settings"].output_directory == str(tmp_path / "projects")
+    assert saved["settings"].segmentation_checkpoint == str(tmp_path / "weights.pt")
+    window.close()
