@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from armaforge.config import Settings
 
 
@@ -37,4 +39,12 @@ def test_invalid_coordinate_axes_reset_to_defaults(tmp_path, monkeypatch):
     target = tmp_path / "settings.json"
     monkeypatch.setattr("armaforge.config.settings_path", lambda: target)
     target.write_text(json.dumps({"forward_axis": "+Y", "up_axis": "-Y"}), encoding="utf-8")
+    assert Settings.load() == Settings()
+
+
+@pytest.mark.parametrize("scale", ["0", "-1", "nan", "not-a-number"])
+def test_invalid_saved_scale_returns_defaults(tmp_path, monkeypatch, scale):
+    target = tmp_path / "settings.json"
+    monkeypatch.setattr("armaforge.config.settings_path", lambda: target)
+    target.write_text(json.dumps({"scale_factor": scale}), encoding="utf-8")
     assert Settings.load() == Settings()
