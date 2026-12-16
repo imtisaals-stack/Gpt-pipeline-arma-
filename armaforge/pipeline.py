@@ -7,7 +7,7 @@ from typing import Callable
 
 from armaforge.modules.arma_export import export_arma_starters
 from armaforge.modules.blender_stage import extract_mesh
-from armaforge.modules.segmentation import run_segmentation
+from armaforge.modules.segmentation import build_coordinate_frame, run_segmentation
 
 
 def _write_report(path: Path, report: dict) -> None:
@@ -26,10 +26,13 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  forward_axis: str = "+Y", up_axis: str = "+Z",
                  log: Callable[[str], None] | None = None) -> dict:
     model, output = Path(model_path), Path(output_directory)
+    coordinate_basis = build_coordinate_frame(forward_axis, up_axis)
     output.mkdir(parents=True, exist_ok=True)
     report_path = output / "pipeline_report.json"
     report = {"started_at": datetime.now(timezone.utc).isoformat(),
               "input_model": str(model), "status": "running", "stages": {},
+              "coordinate_frame": {"forward_axis": forward_axis, "up_axis": up_axis,
+                                   "basis_matrix": coordinate_basis.tolist()},
               "limitations": ["No P3D authoring", "Memory points are JSON reference data only",
                               "No PAA conversion or PBO packaging"]}
 
