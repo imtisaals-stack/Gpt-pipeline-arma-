@@ -1,0 +1,80 @@
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from armaforge.modules.p3d_export import _make_script, export_visual_lod
+
+
+def _inputs(tmp_path):
+    blender = tmp_path / "blender.exe"
+    model = tmp_path / "weapon.obj"
+    addon = tmp_path / "Arma3ObjectBuilder.zip"
+    blender.touch()
+    model.write_text("o weapon\\n", encoding="utf-8")
+    addon.write_bytes(b"zip placeholder")
+    return blender, model, addon
+
+
+def test_make_script_embeds_paths_axes_and_scale(tmp_path):
+    model = tmp_path / "model.obj"
+    output = tmp_path / "model.p3d"
+    addon = tmp_path / "addon.zip"
+    script = _make_script(model, output, addon, [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+                          0.01, "-Y", "+Z")
+    assert json.dumps(str(model.resolve())) in script
+    assert json.dumps(str(addon.resolve())) in script
+    assert "scale_factor = 0.01" in script
+    assert 'source_forward_axis = "-Y"' in script
+    assert 'source_up_axis = "+Z"' in script
+    assert "basis @ vertex.co" in script
+
+
+def test_export_visual_lod_runs_and_validates_mlod(tmp_path, monkeypatch):
+    blender, model, addon = _inputs(tmp_path)
+    output = tmp_path / "out" / "weapon.p3d"
+
+    def fake_run(command, **kwargs):
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes(b"MLOD" + b"test")
+        Path(str(output) + ".meta.json").write_text(json.dumps({
+            "format": "MLOD", "lod_count": 1, "round_trip_validated": True,
+        }), encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "round-trip ok", "")
+
+    monkeypatch.setattr("armaforge.modules.p3d_export.subprocess.run", fake_run)
+    result = export_visual_lod(blender, model, output, addon, scale=0.01,
+                               forward_axis="-Y", up_axis="+Z")
+    assert result["status"] == "exported"
+    assert result["format"] == "MLOD"
+    assert result["lod_count"] == 1
+
+
+def test_export_visual_lod_rejects_missing_output(tmp_path, monkeypatch):
+    blender, model, addon = _inputs(tmp_path)
+    output = tmp_path / "missing.p3d"
+    monkeypatch.setattr(
+        "armaforge.modules.p3d_export.subprocess.run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, 0, "", ""),
+    )
+    with pytest.raises(RuntimeError, match="did not create a P3D"):
+        export_visual_lod(blender, model, output, addon)
+
+
+def test_export_visual_lod_reports_timeout(tmp_path, monkeypatch):
+    blender, model, addon = _inputs(tmp_path)
+
+    def fake_run(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"], stderr="hung")
+
+    monkeypatch.setattr("armaforge.modules.p3d_export.subprocess.run", fake_run)
+    with pytest.raises(TimeoutError, match="timeout"):
+        export_visual_lod(blender, model, tmp_path / "weapon.p3d", addon, timeout=1)
+
+
+def test_export_visual_lod_rejects_invalid_coordinate_axes(tmp_path):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="perpendicular"):
+        export_visual_lod(blender, model, tmp_path / "weapon.p3d", addon,
+                          forward_axis="+Y", up_axis="-Y")
