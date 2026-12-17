@@ -1,0 +1,56 @@
+import json
+
+import pytest
+
+from armaforge.modules.arma_config import export_arma_config
+
+
+def test_generates_generic_config_model_cfg_and_rvmat(tmp_path):
+    result = export_arma_config(tmp_path, "sample_model", {"muzzle": [[0, 0, 1]]})
+    assert (tmp_path / "config.cpp").is_file()
+    assert (tmp_path / "model.cfg").is_file()
+    assert (tmp_path / "AF_sample_model.rvmat").is_file() is False
+    assert result["config_cpp"].endswith("config.cpp")
+    assert result["model_cfg"].endswith("model.cfg")
+    assert json.loads((tmp_path / "memory_points.json").read_text()) == {"muzzle": [[0, 0, 1]]}
+    config = (tmp_path / "config.cpp").read_text()
+    assert "class CfgPatches" in config
+    assert "class CfgVehicles" in config
+    assert "class sample_model: ThingX" in config
+
+
+def test_generates_weapon_class_and_model_animations(tmp_path):
+    result = export_arma_config(tmp_path, "rifle", options={
+        "asset_type": "weapon",
+        "class_name": "AF_Rifle",
+        "display_name": "ArmaForge Rifle",
+        "parent_class": "Rifle_Base_F",
+        "model_path": "\\ArmaForge\\rifle.p3d",
+        "magazines": ["30Rnd_65x39_caseless_mag"],
+        "skeleton_bones": [["bolt", ""], ["bolt_axis", ""]],
+        "sections": ["body", "bolt"],
+        "animations": [{
+            "name": "bolt_action", "type": "translation", "source": "reload",
+            "selection": "bolt", "axis": "bolt_axis", "start_value": 0, "end_value": -0.1
+        }],
+    })
+    config = (tmp_path / "config.cpp").read_text()
+    model_cfg = (tmp_path / "model.cfg").read_text()
+    assert "class CfgWeapons" in config
+    assert "class AF_Rifle: Rifle_Base_F" in config
+    assert "magazines[]" in config
+    assert 'class bolt_action' in model_cfg
+    assert 'selection = "bolt"' in model_cfg
+    assert result["class_name"] == "AF_Rifle"
+
+
+@pytest.mark.parametrize("options", [
+    {"asset_type": "unknown"},
+    {"asset_type": "weapon", "class_name": "bad class"},
+    {"skeleton_bones": [["only_one"]]},
+    {"animations": [{"name": "bad-name", "selection": "bolt"}]},
+    {"hidden_selections": ["body"], "hidden_textures": ["a", "b"]},
+])
+def test_rejects_invalid_configuration_options(tmp_path, options):
+    with pytest.raises(ValueError):
+        export_arma_config(tmp_path, "model", options=options)
