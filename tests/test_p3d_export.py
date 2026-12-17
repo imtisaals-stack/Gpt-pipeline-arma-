@@ -32,7 +32,7 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert 'reference_scaling_mode = "uniform"' in script
     assert "mass_per_vertex = geometry_total_mass / len(bm.verts)" in script
     assert "visual_lod_ratios = [0.5, 0.25]" in script
-    assert "lod_props.resolution = visual_lod_resolutions[lod_index]" in script
+    assert "lod_props.resolution = int(round(visual_lod_resolutions[lod_index]))" in script
     assert 'geometry_props.lod = "6"' in script
     assert 'geometry_props.resolution = 0' in script
     assert 'name="Component01"' in script
