@@ -76,3 +76,17 @@ def test_generates_weapon_class_and_model_animations(tmp_path):
 def test_rejects_invalid_configuration_options(tmp_path, options):
     with pytest.raises(ValueError):
         export_arma_config(tmp_path, "model", options=options)
+
+
+def test_config_generator_validates_p3d_material_and_rvmat_file_maps(tmp_path):
+    import pytest
+    from armaforge.modules.arma_config import export_arma_config
+
+    with pytest.raises(ValueError, match="p3d_materials"):
+        export_arma_config(tmp_path / "bad_materials", "sample", options={
+            "p3d_materials": {"Body": {"texture": "body.paa"}},
+        })
+    with pytest.raises(ValueError, match="rvmat_files"):
+        export_arma_config(tmp_path / "bad_rvmats", "sample", options={
+            "rvmat_files": {"materials/body.rvmat": ""},
+        })
