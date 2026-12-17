@@ -391,7 +391,9 @@ metadata = {
     "generated_fire_geometry_lod": generated_fire_geometry,
     "has_memory_lod": imported_memory is not None,
     "generated_memory_lod": generated_memory_lod,
-    "source_model": model_path,\n    "reference_template": reference_template,\n    "reference_alignment": reference_alignment,
+    "source_model": model_path,
+    "reference_template": reference_template,
+    "reference_alignment": reference_alignment,
     "source_mesh_objects": len(mesh_objects),
     "source_vertex_count": vertex_count,
     "source_polygon_count": polygon_count,
@@ -427,7 +429,8 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
                  visual_lod_ratios: tuple[float, ...] = (0.5, 0.25),
                  geometry_total_mass: float = 1.0,
                  generate_fire_geometry: bool = False,
-                 memory_points: dict | None = None,\n                 reference_template: dict | None = None) -> str:
+                 memory_points: dict | None = None,
+                 reference_template: dict | None = None) -> str:
     return (P3D_EXPORT_SCRIPT
             .replace("__MODEL_PATH__", json.dumps(str(model.resolve())))
             .replace("__OUTPUT_PATH__", json.dumps(str(output.resolve())))
@@ -450,7 +453,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
                       visual_lod_ratios: tuple[float, ...] = (0.5, 0.25),
                       geometry_total_mass: float = 1.0,
                       generate_fire_geometry: bool = False,
-                      memory_points: dict | None = None,\n                      reference_template: dict | None = None) -> dict:
+                      memory_points: dict | None = None,
+                      reference_template: dict | None = None) -> dict:
     blender, model, output, addon = (
         Path(blender_executable), Path(model_path), Path(output_p3d), Path(addon_zip)
     )
