@@ -49,6 +49,7 @@ class Worker(QObject):
                 p3d_addon_zip=self.settings.p3d_addon_zip or None,
                 reference_mlod_path=self.settings.reference_mlod_path or None,
                 reference_scaling_mode=self.settings.reference_scaling_mode,
+                reference_copy_lods=tuple(lod for key, lod in (("reference_copy_geometry", "6"), ("reference_copy_fire_geometry", "15"), ("reference_copy_memory", "9"), ("reference_copy_land_contact", "3"), ("reference_copy_roadway", "2"), ("reference_copy_paths", "4"), ("reference_copy_hitpoints", "16"), ("reference_copy_view_geometry", "32")) if getattr(self.settings, key) == "true"),
                 arma_config_options=json.loads(self.settings.arma_config_json),
                 paa_converter_executable=self.settings.paa_converter_executable or None,
                 texture_input_directory=self.settings.texture_input_directory or None,
@@ -288,6 +289,23 @@ class MainWindow(QMainWindow):
         self.reference_scaling_combo.setCurrentIndex(max(0, current_scaling_index))
         form.addRow("Reference scaling method", self.reference_scaling_combo)
         form.addRow(QLabel("Uniform scaling preserves proportions. Exact XYZ independently scales each axis to match the reference bounding box and may distort the model. Pivot alignment is applied in either mode. Only editable MLOD P3D is supported; ODOL is not editable."))
+        form.addRow(QLabel("Optional: selectively copy specialized LODs from the reference MLOD. Every option defaults OFF; copied LODs retain their original geometry and named selections."))
+        self.reference_lod_checks = {}
+        reference_lod_options = [
+            ("Geometry LOD (6)", "reference_copy_geometry"),
+            ("Fire Geometry (15)", "reference_copy_fire_geometry"),
+            ("Memory LOD (9)", "reference_copy_memory"),
+            ("Land Contact (3)", "reference_copy_land_contact"),
+            ("Roadway (2)", "reference_copy_roadway"),
+            ("Paths (4)", "reference_copy_paths"),
+            ("Hitpoints (16)", "reference_copy_hitpoints"),
+            ("View Geometry (32)", "reference_copy_view_geometry"),
+        ]
+        for label, key in reference_lod_options:
+            check = QCheckBox("Copy " + label)
+            check.setChecked(getattr(self.settings, key) == "true")
+            self.reference_lod_checks[key] = check
+            form.addRow(check)
 
         save = QPushButton("Save settings")
         save.clicked.connect(self._save_settings)
@@ -376,6 +394,14 @@ class MainWindow(QMainWindow):
             memory_points_json=self.memory_points_edit.toPlainText().strip() or "{}",
             reference_mlod_path=self.reference_mlod_edit.text().strip(),
             reference_scaling_mode=str(self.reference_scaling_combo.currentData()),
+            reference_copy_geometry="true" if self.reference_lod_checks["reference_copy_geometry"].isChecked() else "false",
+            reference_copy_fire_geometry="true" if self.reference_lod_checks["reference_copy_fire_geometry"].isChecked() else "false",
+            reference_copy_memory="true" if self.reference_lod_checks["reference_copy_memory"].isChecked() else "false",
+            reference_copy_land_contact="true" if self.reference_lod_checks["reference_copy_land_contact"].isChecked() else "false",
+            reference_copy_roadway="true" if self.reference_lod_checks["reference_copy_roadway"].isChecked() else "false",
+            reference_copy_paths="true" if self.reference_lod_checks["reference_copy_paths"].isChecked() else "false",
+            reference_copy_hitpoints="true" if self.reference_lod_checks["reference_copy_hitpoints"].isChecked() else "false",
+            reference_copy_view_geometry="true" if self.reference_lod_checks["reference_copy_view_geometry"].isChecked() else "false",
             arma_config_json=self.arma_config_edit.toPlainText().strip() or '{"asset_type":"generic"}',
             paa_converter_executable=self.paa_converter_edit.text().strip(),
             texture_input_directory=self.texture_directory_edit.text().strip(),
@@ -436,6 +462,13 @@ class MainWindow(QMainWindow):
                 self, "Invalid coordinate frame",
                 "Forward and up axes must use different base axes."
             )
+            return False
+        selected_reference_lods = [key for key in ("reference_copy_geometry", "reference_copy_fire_geometry", "reference_copy_memory", "reference_copy_land_contact", "reference_copy_roadway", "reference_copy_paths", "reference_copy_hitpoints", "reference_copy_view_geometry") if getattr(candidate, key) == "true"]
+        if selected_reference_lods and not candidate.reference_mlod_path:
+            QMessageBox.warning(self, "Reference LOD source missing", "Select a reference MLOD P3D before enabling selective LOD copying.")
+            return False
+        if candidate.reference_copy_memory == "true" and candidate.memory_points_json != "{}":
+            QMessageBox.warning(self, "Conflicting Memory LOD inputs", "Choose either the copied reference Memory LOD or newly supplied Memory LOD points, not both.")
             return False
         if candidate.reference_mlod_path:
             reference_path = Path(candidate.reference_mlod_path)
