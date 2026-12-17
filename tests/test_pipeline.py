@@ -20,7 +20,7 @@ def test_pipeline_runs_all_stages_and_writes_report(tmp_path, monkeypatch):
         assert up_axis == "+Z"
         return {"method": "test", "point_count": 2, "memory_points": {"trigger": [0, 0, 0]}}
 
-    def fake_export(destination, name, memory):
+    def fake_export(destination, name, memory, options=None):
         return {"config_cpp": str(destination / "config.cpp")}
 
     monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
