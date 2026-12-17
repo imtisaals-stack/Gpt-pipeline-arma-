@@ -25,6 +25,7 @@ def test_main_window_builds_workbench_and_external_tools(app, monkeypatch):
     assert window.blender_edit.text() == ""
     assert window.progress_bar.value() == 0
     assert window.cancel_button.isEnabled() is False
+    assert all(not check.isChecked() for check in window.reference_lod_checks.values())
     window.close()
 
 
@@ -62,8 +63,10 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     assert saved["settings"].reference_scaling_mode == "uniform"
     assert saved["settings"].arma_config_json == '{"asset_type":"generic"}'
     window.reference_scaling_combo.setCurrentIndex(window.reference_scaling_combo.findData("exact_xyz"))
+    window.reference_lod_checks["reference_copy_geometry"].setChecked(True)
     assert window._save_settings() is True
     assert saved["settings"].reference_scaling_mode == "exact_xyz"
+    assert saved["settings"].reference_copy_geometry == "true"
     window.close()
 
 
