@@ -24,7 +24,7 @@ def test_reference_template_is_embedded_and_drives_visual_lod_structure(tmp_path
         1.0, "+Y", "+Z", reference_template=template,
     )
     assert "reference_template = " + __import__("json").dumps(template) in script
-    assert 'reference_scale = target_largest / source_largest' in script
+    assert 'reference_scale = max(target_dimensions) / max(source_dimensions)' in script
     assert 'reference_translation = target_origin' in script
     assert 'visual_lod_resolutions = [float(item["resolution"]) for item in reference_visual_lods]' in script
     assert '"reference_origin": list(reference_template["origin"])' in script
