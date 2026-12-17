@@ -11,7 +11,8 @@ _INCLUDE_PATTERNS = "*.p3d;*.paa;*.rvmat;*.rtm;*.sqf;*.xml;*.bisurf;*.hpp;*.h;*.
 def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
                          config_options: dict | None = None,
                          texture_input_directory: str | Path | None = None,
-                         addon_prefix: str = "armaforge/addon") -> Path:
+                         addon_prefix: str = "armaforge/addon",
+                         recursive_textures: bool = False) -> Path:
     output = Path(output_directory)
     addon_name = str(addon_prefix).replace(chr(92), "/").strip("/").split("/")[-1] or "addon"
     source = output / addon_name
@@ -50,7 +51,8 @@ def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
     if texture_input_directory:
         texture_root = Path(texture_input_directory)
         if texture_root.is_dir():
-            for item in texture_root.rglob("*.paa"):
+            texture_files = texture_root.rglob("*.paa") if recursive_textures else texture_root.glob("*.paa")
+            for item in texture_files:
                 relative_texture = item.relative_to(texture_root)
                 destination = textures / relative_texture
                 destination.parent.mkdir(parents=True, exist_ok=True)
