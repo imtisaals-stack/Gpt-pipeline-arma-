@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Callable
 
 from armaforge.modules.arma_config import export_arma_config
+from armaforge.modules.addon_builder import build_pbo, prepare_addon_source
 from armaforge.modules.blender_stage import extract_mesh
 from armaforge.modules.p3d_export import export_visual_lod
 from armaforge.modules.reference_template import inspect_reference_mlod
@@ -42,6 +43,13 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  texture_input_directory: str | Path | None = None,
                  texture_conversion_enabled: bool = False,
                  texture_conversion_recursive: bool = False,
+                 pbo_build_enabled: bool = False,
+                 addon_builder_executable: str | Path | None = None,
+                 addon_prefix: str = "armaforge/addon",
+                 addon_project_root: str | Path | None = None,
+                 binarize_executable: str | Path | None = None,
+                 addon_signing_key: str | Path | None = None,
+                 addon_pack_only: bool = False,
                  log: Callable[[str], None] | None = None,
                  progress: Callable[[int], None] | None = None,
                  cancel_check: Callable[[], bool] | None = None) -> dict:
@@ -53,8 +61,6 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         "Fire Geometry is optional and currently generated as a single convex-hull proxy; refine it for accurate hit detection",
         "Memory LOD is optional and requires user-supplied named point coordinates",
         "Geometry LOD uses an automatically generated convex-hull collision proxy and requires in-game fit review",
-        "No ODOL binarization",
-        "No PBO packaging",
         "Generated lower-resolution Visual LODs use Decimate and require manual topology review",
         "Heuristic region labels are not semantic weapon-part recognition",
     ]
@@ -151,6 +157,23 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                 recursive=texture_conversion_recursive, log=emit)
         else:
             report["stages"]["textures"] = {"status": "skipped", "reason": "Texture conversion is disabled."}
+        check_cancelled()
+        if pbo_build_enabled:
+            if not addon_builder_executable:
+                raise ValueError("PBO building is enabled, but AddonBuilder.exe is not configured.")
+            if "p3d_export" not in report["stages"] or report["stages"]["p3d_export"].get("status") != "exported":
+                raise ValueError("PBO building requires a successfully exported MLOD P3D. Configure the Object Builder add-on first.")
+            emit("6/6: Preparing addon source and building PBO")
+            addon_source = prepare_addon_source(
+                output, output / f"{model.stem}.p3d", arma_config_options,
+                texture_input_directory, addon_prefix)
+            report["stages"]["package"] = build_pbo(
+                addon_builder_executable, addon_source, output / "pbo", addon_prefix,
+                project_root=addon_project_root, binarize_executable=binarize_executable,
+                signing_key=addon_signing_key, pack_only=addon_pack_only)
+        else:
+            report["stages"]["package"] = {"status": "skipped", "reason": "PBO building is disabled."}
+            report["limitations"].append("No PBO was built; enable PBO building and configure Arma Addon Builder to package the addon.")
         check_cancelled()
         set_progress(100)
         report["status"] = "completed_with_limitations"
