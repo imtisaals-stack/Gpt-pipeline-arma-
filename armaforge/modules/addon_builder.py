@@ -24,8 +24,13 @@ def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
             shutil.copy2(path, source / name)
     model_path = str((config_options or {}).get("model_path", f"\\ArmaForge\\{Path(model_p3d).name}"))
     relative = PurePosixPath(model_path.replace(chr(92), "/").lstrip("/"))
-    if ".." in relative.parts or not relative.parts or ":" in relative.parts[0]:
-        raise ValueError("model_path must remain inside the addon source directory.")
+    prefix_parts = PurePosixPath(addon_prefix.replace(chr(92), "/").strip("/")).parts
+    if (".." in relative.parts or not relative.parts or ":" in relative.parts[0]
+            or tuple(part.lower() for part in relative.parts[:len(prefix_parts)]) != tuple(part.lower() for part in prefix_parts)):
+        raise ValueError("model_path must begin with the configured PBO prefix and remain inside the addon source directory.")
+    relative = PurePosixPath(*relative.parts[len(prefix_parts):])
+    if not relative.parts:
+        raise ValueError("model_path must identify a P3D file below the PBO prefix.")
     target = source.joinpath(*relative.parts)
     target.parent.mkdir(parents=True, exist_ok=True)
     model_file = Path(model_p3d)
