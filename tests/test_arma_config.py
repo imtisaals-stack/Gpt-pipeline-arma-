@@ -21,6 +21,18 @@ def test_generates_generic_config_model_cfg_and_rvmat(tmp_path):
     assert 'units[] = {"sample_model"};' in config
 
 
+def test_generates_hidden_selection_material_mapping(tmp_path):
+    export_arma_config(tmp_path, "rifle", options={
+        "hidden_selections": ["body", "magazine"],
+        "hidden_textures": ["textures/body_co.paa", "textures/magazine_co.paa"],
+        "hidden_selections_materials": ["materials/body.rvmat", "materials/magazine.rvmat"],
+    })
+    config = (tmp_path / "config.cpp").read_text()
+    assert 'hiddenSelections[] = {"body", "magazine"};' in config
+    assert 'hiddenSelectionsTextures[] = {"textures/body_co.paa", "textures/magazine_co.paa"};' in config
+    assert 'hiddenSelectionsMaterials[] = {"materials/body.rvmat", "materials/magazine.rvmat"};' in config
+
+
 def test_generates_weapon_class_and_model_animations(tmp_path):
     result = export_arma_config(tmp_path, "rifle", options={
         "asset_type": "weapon",
@@ -57,6 +69,7 @@ def test_generates_weapon_class_and_model_animations(tmp_path):
     {"skeleton_bones": [["only_one"]]},
     {"animations": [{"name": "bad-name", "selection": "bolt"}]},
     {"hidden_selections": ["body"], "hidden_textures": ["a", "b"]},
+    {"hidden_selections": ["body"], "hidden_selections_materials": ["a", "b"]},
     {"model_path": "\\armaforge\\addon\\..\\outside.p3d"},
     {"model_path": "\\other_addon\\model.p3d"},
 ])
