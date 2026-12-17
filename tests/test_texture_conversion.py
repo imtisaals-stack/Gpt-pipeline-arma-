@@ -53,3 +53,20 @@ def test_texture_converter_rejects_missing_tool(tmp_path):
     source.mkdir()
     with pytest.raises(FileNotFoundError):
         convert_texture_directory(tmp_path / "missing.exe", source, tmp_path / "out")
+
+
+def test_texture_converter_rejects_nonzero_exit_even_if_output_exists(tmp_path, monkeypatch):
+    tool = tmp_path / "converter.exe"
+    tool.touch()
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "body.paa").write_bytes(b"PAA")
+
+    def fake_run(command, **kwargs):
+        output = command[command.index("--output") + 1]
+        open(output, "wb").write(b"partial")
+        return subprocess.CompletedProcess(command, 2, "", "conversion failed")
+
+    monkeypatch.setattr("armaforge.modules.texture_conversion.subprocess.run", fake_run)
+    with pytest.raises(RuntimeError, match="Texture conversion failed"):
+        convert_texture_directory(tool, source, tmp_path / "out")
