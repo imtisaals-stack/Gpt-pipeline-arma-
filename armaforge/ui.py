@@ -173,7 +173,7 @@ class MainWindow(QMainWindow):
         reference_row.addWidget(self.reference_mlod_edit, 1)
         reference_row.addWidget(browse_reference)
         form.addRow("Optional reference MLOD P3D", reference_row)
-        form.addRow(QLabel("Uses reference Visual LOD bounds for uniform scale and centre alignment. Only editable MLOD P3D is supported; ODOL is not editable."))
+        form.addRow(QLabel("Uses reference Visual LOD bounds for uniform scale and pivot alignment. Only editable MLOD P3D is supported; ODOL is not editable."))
 
         save = QPushButton("Save settings")
         save.clicked.connect(self._save_settings)
