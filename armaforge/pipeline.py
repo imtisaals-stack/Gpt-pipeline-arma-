@@ -38,6 +38,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  memory_points: dict | None = None,
                  reference_mlod_path: str | Path | None = None,
                  reference_scaling_mode: str = "uniform",
+                 reference_copy_lods: tuple[str, ...] = (),
                  arma_config_options: dict | None = None,
                  paa_converter_executable: str | Path | None = None,
                  texture_input_directory: str | Path | None = None,
@@ -55,6 +56,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  cancel_check: Callable[[], bool] | None = None) -> dict:
     model, output = Path(model_path), Path(output_directory)
     coordinate_basis = build_coordinate_frame(forward_axis, up_axis)
+    if reference_copy_lods and not reference_mlod_path:
+        raise ValueError("Selective reference LOD copying requires a reference MLOD P3D path.")
     output.mkdir(parents=True, exist_ok=True)
     report_path = output / "pipeline_report.json"
     limitations = [
@@ -76,6 +79,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
             "basis_matrix": coordinate_basis.tolist(),
         },
         "limitations": limitations,
+        "reference_lod_copy_selection": list(reference_copy_lods),
     }
 
     def emit(message: str):
@@ -129,7 +133,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                 generate_fire_geometry=generate_fire_geometry,
                 memory_points=memory_points,
                 reference_template=reference_template,
-                reference_scaling_mode=reference_scaling_mode)
+                reference_scaling_mode=reference_scaling_mode,
+                reference_copy_lods=reference_copy_lods)
         elif reference_mlod_path:
             raise ValueError("A reference MLOD was selected, but the Arma 3 Object Builder add-on ZIP is not configured.")
         else:
