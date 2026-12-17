@@ -195,8 +195,8 @@ if reference_copy_lods:
     for lod_id in reference_copy_lods:
         if lod_id in {"10000", "10010", "11000", "11010"}:
             matches = [obj for obj in imported_reference_objects
-                       if str(obj.a3ob_properties_object.lod) == "0"
-                       and int(obj.a3ob_properties_object.resolution) == int(lod_id)]
+                       if str(obj.a3ob_properties_object.lod) == "4"
+                       and int(obj.a3ob_properties_object.resolution) == int(lod_id) - 10000]
         else:
             matches = [obj for obj in imported_reference_objects
                        if str(obj.a3ob_properties_object.lod) == lod_id]
@@ -266,7 +266,7 @@ def build_component_hulls(source_object, object_name, mesh_name, lod_type,
         if component_prefix:
             component = part.vertex_groups.new(name="%s%02d" % (component_prefix, index))
             component.add([vertex.index for vertex in part.data.vertices], 1.0, "REPLACE")
-        if int(resolution) >= 10000:
+        if str(lod_type) == "4":
             # Shadow Volume meshes must not carry textured material assignments.
             part.data.materials.clear()
             for polygon in part.data.polygons:
@@ -334,8 +334,8 @@ if generate_fire_geometry:
 shadow_volume = None
 if generate_shadow_volume and "10000" not in reference_copy_lods:
     shadow_volume, _ = build_component_hulls(
-        active, "ShadowVolumeLOD", "ShadowVolumeLODMesh", "0",
-        component_prefix=None, shrink_factor=0.99, resolution=10000
+        active, "ShadowVolumeLOD", "ShadowVolumeLODMesh", "4",
+        component_prefix=None, shrink_factor=0.99, resolution=0
     )
 
 # Optional Memory LOD: each key is an Arma selection name. Values are one
@@ -403,8 +403,9 @@ if fire_geometry is not None:
 generated_shadow_volume = None
 if shadow_volume is not None:
     generated_shadow_volume = {
-        "lod": "0",
-        "resolution": 10000,
+        "lod": "4",
+        "resolution": 0,
+        "arma_lod_code": 10000,
         "vertex_count": len(shadow_volume.data.vertices),
         "polygon_count": len(shadow_volume.data.polygons),
         "method": "triangulated, sharp-edged convex hull inset to 99% of source component size",
@@ -461,8 +462,8 @@ imported_fire = next(
     None,
 )
 imported_shadow_volume = next(
-    (obj for obj in imported_lods if str(obj.a3ob_properties_object.lod) == "0"
-     and int(obj.a3ob_properties_object.resolution) == 10000),
+    (obj for obj in imported_lods if str(obj.a3ob_properties_object.lod) == "4"
+     and int(obj.a3ob_properties_object.resolution) == 0),
     None,
 )
 if generate_shadow_volume and imported_shadow_volume is None:
@@ -529,8 +530,8 @@ finally:
 for copied_lod_id in reference_copy_lods:
     if copied_lod_id in {"10000", "10010", "11000", "11010"}:
         copied_lod_exists = any(
-            str(obj.a3ob_properties_object.lod) == "0"
-            and int(obj.a3ob_properties_object.resolution) == int(copied_lod_id)
+            str(obj.a3ob_properties_object.lod) == "4"
+            and int(obj.a3ob_properties_object.resolution) == int(copied_lod_id) - 10000
             for obj in imported_lods
         )
     else:
