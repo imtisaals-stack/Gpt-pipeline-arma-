@@ -457,14 +457,16 @@ try:
     imported_mass_layer = mass_check.verts.layers.float.get("a3ob_mass")
     if imported_mass_layer is None:
         raise RuntimeError("Geometry LOD lost its a3ob_mass data during export.")
-    imported_min_mass = min(
-        (vertex[imported_mass_layer] for vertex in mass_check.verts),
-        default=0.0,
-    )
-    imported_total_mass = sum(vertex[imported_mass_layer] for vertex in mass_check.verts)
+    imported_masses = [float(vertex[imported_mass_layer]) for vertex in mass_check.verts]
+    if any(not math.isfinite(mass) for mass in imported_masses):
+        raise RuntimeError("Re-imported Geometry LOD contains non-finite vertex mass values.")
+    imported_min_mass = min(imported_masses, default=0.0)
+    imported_total_mass = sum(imported_masses)
     if "6" in reference_copy_lods:
         if imported_total_mass <= 0:
             raise RuntimeError("Copied reference Geometry LOD has no positive total mass.")
+        if imported_min_mass < 0:
+            raise RuntimeError("Copied reference Geometry LOD contains negative vertex mass values.")
     elif imported_min_mass < 0.001:
         raise RuntimeError("Re-imported generated Geometry LOD contains unweighted vertices.")
 finally:
