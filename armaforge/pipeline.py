@@ -10,6 +10,7 @@ from armaforge.modules.blender_stage import extract_mesh
 from armaforge.modules.p3d_export import export_visual_lod
 from armaforge.modules.reference_template import inspect_reference_mlod
 from armaforge.modules.segmentation import build_coordinate_frame, run_segmentation
+from armaforge.modules.texture_conversion import convert_texture_directory
 
 
 class PipelineCancelled(Exception):
@@ -37,6 +38,10 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  reference_mlod_path: str | Path | None = None,
                  reference_scaling_mode: str = "uniform",
                  arma_config_options: dict | None = None,
+                 paa_converter_executable: str | Path | None = None,
+                 texture_input_directory: str | Path | None = None,
+                 texture_conversion_enabled: bool = False,
+                 texture_conversion_recursive: bool = False,
                  log: Callable[[str], None] | None = None,
                  progress: Callable[[int], None] | None = None,
                  cancel_check: Callable[[], bool] | None = None) -> dict:
@@ -50,7 +55,6 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         "Geometry LOD uses an automatically generated convex-hull collision proxy and requires in-game fit review",
         "No ODOL binarization",
         "No PBO packaging",
-        "PAA texture conversion requires the separately configured converter executable.",
         "Generated lower-resolution Visual LODs use Decimate and require manual topology review",
         "Heuristic region labels are not semantic weapon-part recognition",
     ]
@@ -88,7 +92,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         emit("1/4: Blender import and mesh extraction")
         report["stages"]["blender"] = extract_mesh(
             blender_executable, model, output / "mesh_data.npz", scale=scale)
-        set_progress(25)
+        set_progress(20)
         check_cancelled()
 
         emit("2/4: Coordinate-aware point segmentation")
@@ -97,7 +101,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
             forward_axis=forward_axis, up_axis=up_axis)
         report["stages"]["segmentation"] = {
             key: value for key, value in segmented.items() if key != "memory_points"}
-        set_progress(50)
+        set_progress(40)
         check_cancelled()
 
         if p3d_addon_zip:
@@ -129,12 +133,24 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                 "reason": "Configure the Arma 3 Object Builder add-on ZIP in External Tools.",
             }
             report["limitations"].append("MLOD P3D export skipped because no add-on ZIP was configured.")
-        set_progress(75)
+        set_progress(60)
         check_cancelled()
 
         emit("4/4: Arma starter config and material reference export")
         report["stages"]["arma_export"] = export_arma_config(
             output, model.stem, segmented["memory_points"], arma_config_options)
+        check_cancelled()
+        set_progress(80)
+
+        if texture_conversion_enabled:
+            if not paa_converter_executable or not texture_input_directory:
+                raise ValueError("Texture conversion is enabled, but the converter executable or texture input directory is not configured.")
+            emit("5/5: Converting PAA and PNG textures")
+            report["stages"]["textures"] = convert_texture_directory(
+                paa_converter_executable, texture_input_directory, output / "textures",
+                recursive=texture_conversion_recursive, log=emit)
+        else:
+            report["stages"]["textures"] = {"status": "skipped", "reason": "Texture conversion is disabled."}
         check_cancelled()
         set_progress(100)
         report["status"] = "completed_with_limitations"
