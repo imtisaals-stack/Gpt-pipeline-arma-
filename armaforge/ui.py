@@ -48,6 +48,7 @@ class Worker(QObject):
                 p3d_addon_zip=self.settings.p3d_addon_zip or None,
                 reference_mlod_path=self.settings.reference_mlod_path or None,
                 reference_scaling_mode=self.settings.reference_scaling_mode,
+                arma_config_options=json.loads(self.settings.arma_config_json),
                 log=self.log.emit,
                 progress=self.progress.emit,
                 cancel_check=self.cancel_event.is_set,
@@ -157,6 +158,12 @@ class MainWindow(QMainWindow):
         form.addRow("Memory LOD points (JSON)", self.memory_points_edit)
         form.addRow(QLabel('Use {"muzzle":[x,y,z]} or {"axis":[[x1,y1,z1],[x2,y2,z2]]}. Coordinates use the source model axes and units.'))
 
+        self.arma_config_edit = QPlainTextEdit()
+        self.arma_config_edit.setPlainText(self.settings.arma_config_json)
+        self.arma_config_edit.setMaximumHeight(170)
+        form.addRow("Arma addon config / model.cfg options (JSON)", self.arma_config_edit)
+        form.addRow(QLabel('Configure asset_type, class_name, parent_class, model_path, skeleton_bones, sections and animations. See README for examples.'))
+
         self.p3d_addon_edit = QLineEdit(self.settings.p3d_addon_zip)
         browse_p3d_addon = QPushButton("Browse")
         browse_p3d_addon.clicked.connect(self._choose_p3d_addon)
@@ -237,6 +244,7 @@ class MainWindow(QMainWindow):
             memory_points_json=self.memory_points_edit.toPlainText().strip() or "{}",
             reference_mlod_path=self.reference_mlod_edit.text().strip(),
             reference_scaling_mode=str(self.reference_scaling_combo.currentData()),
+            arma_config_json=self.arma_config_edit.toPlainText().strip() or '{"asset_type":"generic"}',
         )
         try:
             scale_value = float(candidate.scale_factor)
@@ -271,6 +279,15 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Invalid Memory LOD JSON", "Memory LOD points must be a JSON object mapping selection names to coordinates.")
             return False
         candidate.memory_points_json = json.dumps(memory_points, separators=(",", ":"))
+        try:
+            arma_config = json.loads(candidate.arma_config_json)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Invalid Arma config JSON", f"Arma config options must be valid JSON: {exc}")
+            return False
+        if not isinstance(arma_config, dict):
+            QMessageBox.warning(self, "Invalid Arma config JSON", "Arma config options must be a JSON object.")
+            return False
+        candidate.arma_config_json = json.dumps(arma_config, separators=(",", ":"))
         if candidate.forward_axis[-1] == candidate.up_axis[-1]:
             QMessageBox.warning(
                 self, "Invalid coordinate frame",
