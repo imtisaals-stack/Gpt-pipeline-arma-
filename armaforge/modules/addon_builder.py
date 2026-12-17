@@ -8,14 +8,62 @@ from pathlib import Path, PurePosixPath
 _INCLUDE_PATTERNS = "*.p3d;*.paa;*.rvmat;*.rtm;*.sqf;*.xml;*.bisurf;*.hpp;*.h;*.fxy;*.cfg"
 
 
+def _normalize_prefix(addon_prefix: str) -> tuple[str, tuple[str, ...]]:
+    normalized = str(addon_prefix).replace(chr(92), "/").strip("/")
+    parts = tuple(normalized.split("/"))
+    if (not normalized or any(part in {"", ".", ".."} for part in parts)
+            or ":" in parts[0] or any(ch in normalized for ch in ('"', chr(10), chr(13)))):
+        raise ValueError("Addon prefix must be a safe relative virtual path without traversal or drive names.")
+    return normalized, parts
+
+
+def _addon_relative_path(value: str, addon_prefix: str, field: str) -> PurePosixPath | None:
+    raw = str(value).strip().replace(chr(92), "/")
+    if not raw:
+        raise ValueError(f"{field} path cannot be empty.")
+    absolute = raw.startswith("/")
+    parts = raw.lstrip("/").split("/")
+    if (not parts or any(part in {"", ".", ".."} for part in parts)
+            or ":" in parts[0] or any(ch in raw for ch in ('"', chr(10), chr(13)))):
+        raise ValueError(f"{field} path is unsafe: {value}")
+    _, prefix_parts = _normalize_prefix(addon_prefix)
+    if tuple(part.lower() for part in parts[:len(prefix_parts)]) == tuple(part.lower() for part in prefix_parts):
+        parts = parts[len(prefix_parts):]
+    elif absolute:
+        # Absolute paths outside this addon's PBO prefix are external game/mod assets.
+        return None
+    if not parts:
+        raise ValueError(f"{field} path must identify a file below the addon prefix.")
+    return PurePosixPath(*parts)
+
+
+def _verify_staged_reference(source: Path, value: str, addon_prefix: str,
+                             extension: str, field: str) -> None:
+    relative = _addon_relative_path(value, addon_prefix, field)
+    if relative is None:
+        return
+    if relative.suffix.lower() != extension:
+        raise ValueError(f"{field} must use the {extension} extension: {value}")
+    target = source.joinpath(*relative.parts)
+    if not target.is_file():
+        raise FileNotFoundError(f"{field} references an addon-local file that was not staged: {value}")
+
+
 def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
                          config_options: dict | None = None,
                          texture_input_directory: str | Path | None = None,
                          addon_prefix: str = "armaforge/addon",
                          recursive_textures: bool = False) -> Path:
     output = Path(output_directory)
-    addon_name = str(addon_prefix).replace(chr(92), "/").strip("/").split("/")[-1] or "addon"
-    source = output / addon_name
+    normalized_prefix, prefix_parts = _normalize_prefix(addon_prefix)
+    output.mkdir(parents=True, exist_ok=True)
+    source = output / prefix_parts[-1]
+    output_resolved = output.resolve()
+    source_resolved = source.resolve()
+    if source_resolved == output_resolved or not source_resolved.is_relative_to(output_resolved):
+        raise ValueError("Addon source directory must remain inside the configured output directory.")
+    if source.is_symlink():
+        raise ValueError("Addon source directory cannot be a symbolic link.")
     if source.exists():
         shutil.rmtree(source)
     source.mkdir(parents=True)
@@ -23,16 +71,11 @@ def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
         path = output / name
         if path.is_file():
             shutil.copy2(path, source / name)
-    default_model_path = chr(92) + addon_prefix.replace("/", chr(92)) + chr(92) + "ArmaForge" + chr(92) + Path(model_p3d).name
+    default_model_path = chr(92) + normalized_prefix.replace("/", chr(92)) + chr(92) + "ArmaForge" + chr(92) + Path(model_p3d).name
     model_path = str((config_options or {}).get("model_path", default_model_path))
-    relative = PurePosixPath(model_path.replace(chr(92), "/").lstrip("/"))
-    prefix_parts = PurePosixPath(addon_prefix.replace(chr(92), "/").strip("/")).parts
-    if (".." in relative.parts or not relative.parts or ":" in relative.parts[0]
-            or tuple(part.lower() for part in relative.parts[:len(prefix_parts)]) != tuple(part.lower() for part in prefix_parts)):
-        raise ValueError("model_path must begin with the configured PBO prefix and remain inside the addon source directory.")
-    relative = PurePosixPath(*relative.parts[len(prefix_parts):])
-    if not relative.parts:
-        raise ValueError("model_path must identify a P3D file below the PBO prefix.")
+    relative = _addon_relative_path(model_path, normalized_prefix, "model_path")
+    if relative is None or relative.suffix.lower() != ".p3d":
+        raise ValueError("model_path must begin with the configured PBO prefix and identify a P3D inside the addon.")
     target = source.joinpath(*relative.parts)
     target.parent.mkdir(parents=True, exist_ok=True)
     model_file = Path(model_p3d)
@@ -46,6 +89,22 @@ def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
         material_dir.mkdir(parents=True, exist_ok=True)
         for material in rvmat_files:
             shutil.copy2(material, material_dir / material.name)
+
+    custom_rvmat_files = (config_options or {}).get("rvmat_files", {})
+    if not isinstance(custom_rvmat_files, dict):
+        raise ValueError("rvmat_files must map addon-relative RVMAT paths to local source files.")
+    for destination_path, source_path in custom_rvmat_files.items():
+        relative_rvmat = _addon_relative_path(destination_path, normalized_prefix, "rvmat_files destination")
+        if relative_rvmat is None or relative_rvmat.suffix.lower() != ".rvmat":
+            raise ValueError("Each rvmat_files destination must be an addon-local .rvmat path.")
+        local_rvmat = Path(source_path).expanduser()
+        if not local_rvmat.is_file():
+            raise FileNotFoundError(f"Custom RVMAT source file not found: {local_rvmat}")
+        target_rvmat = source.joinpath(*relative_rvmat.parts)
+        if target_rvmat.exists():
+            raise ValueError(f"Custom RVMAT destination conflicts with an already staged file: {destination_path}")
+        target_rvmat.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(local_rvmat, target_rvmat)
 
     textures = source / "ArmaForge" / "textures"
     if texture_input_directory:
@@ -65,8 +124,21 @@ def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(item, destination)
 
-    (source / "$PBOPREFIX$").write_text(addon_prefix.replace("/", chr(92)) + chr(10), encoding="utf-8")
+    (source / "$PBOPREFIX$").write_text(normalized_prefix.replace("/", chr(92)) + chr(10), encoding="utf-8")
     (output / "AddonBuilder_Includes.txt").write_text(_INCLUDE_PATTERNS, encoding="utf-8")
+
+    options = config_options or {}
+    for value in options.get("hidden_selections_materials", []):
+        _verify_staged_reference(source, value, normalized_prefix, ".rvmat", "hiddenSelectionsMaterials")
+    for value in options.get("hidden_textures", []):
+        _verify_staged_reference(source, value, normalized_prefix, ".paa", "hiddenSelectionsTextures")
+    for value in (options.get("rvmat_textures", {}) or {}).values():
+        _verify_staged_reference(source, value, normalized_prefix, ".paa", "RVMAT texture stage")
+    for material_name, mapping in (options.get("p3d_materials", {}) or {}).items():
+        if not isinstance(mapping, dict):
+            raise ValueError(f"P3D material mapping '{material_name}' must be an object.")
+        _verify_staged_reference(source, mapping.get("texture", ""), normalized_prefix, ".paa", "P3D material texture")
+        _verify_staged_reference(source, mapping.get("rvmat", ""), normalized_prefix, ".rvmat", "P3D material RVMAT")
     return source
 
 
@@ -84,10 +156,7 @@ def build_pbo(addon_builder_executable: str | Path, source_directory: str | Path
         raise FileNotFoundError(f"AddonBuilder.exe not found: {builder}")
     if not source.is_dir() or not (source / "config.cpp").is_file():
         raise ValueError("Addon source directory must exist and contain config.cpp.")
-    normalized_prefix = addon_prefix.replace(chr(92), "/").strip("/")
-    if (not normalized_prefix or any(part in {"", ".", ".."} for part in normalized_prefix.split("/"))
-            or ":" in normalized_prefix or any(ch in addon_prefix for ch in ('"', chr(10), chr(13)))):
-        raise ValueError("Addon prefix must be a non-empty relative virtual path without traversal or drive names.")
+    normalized_prefix, _ = _normalize_prefix(addon_prefix)
     if not isinstance(pack_only, bool):
         raise ValueError("pack_only must be a boolean.")
     output.mkdir(parents=True, exist_ok=True)
