@@ -53,12 +53,17 @@ def export_arma_config(output_dir: str | Path, model_name: str,
     if kind not in defaults:
         raise ValueError("asset_type must be generic, static_object, vehicle_component, weapon, or magazine.")
     cfg_root, default_parent, default_addons = defaults[kind]
-    class_name = _id(opts.get("class_name", re.sub(r"[^A-Za-z0-9_]", "_", model_name)), "class_name")
+    default_class = re.sub(r"[^A-Za-z0-9_]", "_", model_name)
+    if not default_class or default_class[0].isdigit():
+        default_class = "AF_" + default_class
+    class_name = _id(opts.get("class_name", default_class), "class_name")
     parent = _id(opts.get("parent_class", default_parent), "parent_class")
     display = str(opts.get("display_name", model_name)).strip()
     model = str(opts.get("model_path", f"\\ArmaForge\\{class_name}.p3d")).strip()
     if not display or not model or '"' in model or "\n" in model:
         raise ValueError("display_name and model_path must be non-empty; model_path cannot contain quotes or newlines.")
+    model_file_stem = model.replace("\\\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    model_cfg_class = _id(opts.get("model_cfg_class", model_file_stem), "model_cfg_class")
     author = str(opts.get("author", "")).strip()
     required = _strings(opts.get("required_addons", default_addons), "required_addons")
     scope = int(_num(opts.get("scope", 2), "scope", 0))
