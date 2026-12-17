@@ -25,7 +25,7 @@ def test_pipeline_runs_all_stages_and_writes_report(tmp_path, monkeypatch):
 
     monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
     monkeypatch.setattr(pipeline, "run_segmentation", fake_segment)
-    monkeypatch.setattr(pipeline, "export_arma_starters", fake_export)
+    monkeypatch.setattr(pipeline, "export_arma_config", fake_export)
 
     progress = []
     report = pipeline.run_pipeline(model, "blender.exe", output, forward_axis="-Y", up_axis="+Z", progress=progress.append)
@@ -97,7 +97,7 @@ def test_pipeline_runs_optional_p3d_export_when_addon_is_configured(tmp_path, mo
     monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
     monkeypatch.setattr(pipeline, "run_segmentation", fake_segment)
     monkeypatch.setattr(pipeline, "export_visual_lod", fake_p3d)
-    monkeypatch.setattr(pipeline, "export_arma_starters", lambda *args: {"starter": True})
+    monkeypatch.setattr(pipeline, "export_arma_config", lambda *args: {"starter": True})
 
     report = pipeline.run_pipeline(model, "blender.exe", output, p3d_addon_zip=addon,
                                     geometry_total_mass=12.5,
