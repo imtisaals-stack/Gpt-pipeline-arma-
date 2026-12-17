@@ -11,7 +11,7 @@ _INCLUDE_PATTERNS = "*.p3d;*.paa;*.rvmat;*.rtm;*.sqf;*.xml;*.bisurf;*.hpp;*.h;*.
 def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
                          config_options: dict | None = None,
                          texture_input_directory: str | Path | None = None,
-                         addon_prefix: str = "armaforge\\\\addon") -> Path:
+                         addon_prefix: str = "armaforge/addon") -> Path:
     output = Path(output_directory)
     source = output / "addon_source"
     if source.exists():
