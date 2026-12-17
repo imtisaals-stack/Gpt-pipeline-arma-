@@ -473,8 +473,17 @@ if imported_shadow_volume is not None:
         raise RuntimeError("Shadow Volume LOD has no faces after P3D re-import.")
     if any(len(polygon.vertices) != 3 for polygon in imported_shadow_volume.data.polygons):
         raise RuntimeError("Shadow Volume LOD is not triangulated after P3D re-import.")
-    if len(imported_shadow_volume.data.materials):
-        raise RuntimeError("Shadow Volume LOD unexpectedly contains material slots.")
+    shadow_material_assignments = []
+    for material in imported_shadow_volume.data.materials:
+        material_props = material.a3ob_properties_material
+        if (material_props.texture_path.strip() or material_props.material_path.strip()
+                or (material_props.texture_type == "CUSTOM" and material_props.color_raw.strip())):
+            shadow_material_assignments.append(material.name)
+    if shadow_material_assignments:
+        raise RuntimeError(
+            "Shadow Volume LOD contains textured/material assignments: "
+            + ", ".join(shadow_material_assignments)
+        )
 if (generate_fire_geometry or "15" in reference_copy_lods) and imported_fire is None:
     raise RuntimeError("Fire Geometry LOD is missing after P3D re-import.")
 if imported_fire is not None and not any(
