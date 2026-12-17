@@ -160,7 +160,11 @@ def test_pipeline_runs_optional_texture_conversion_and_pbo_stages(tmp_path, monk
     monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
     monkeypatch.setattr(pipeline, "run_segmentation", lambda *a, **k: {"method": "test", "memory_points": {}})
     monkeypatch.setattr(pipeline, "export_visual_lod", lambda *a, **k: {"status": "exported", "p3d_path": str(output / "weapon.p3d")})
-    monkeypatch.setattr(pipeline, "export_arma_config", lambda *a, **k: {"config_cpp": "config.cpp"})
+    def fake_config(*args, **kwargs):
+        assert args[3]["addon_prefix"] == "custom/addon"
+        return {"config_cpp": "config.cpp"}
+
+    monkeypatch.setattr(pipeline, "export_arma_config", fake_config)
     monkeypatch.setattr(pipeline, "convert_texture_directory", lambda *a, **k: {"status": "converted", "count": 2})
     monkeypatch.setattr(pipeline, "prepare_addon_source", lambda *a, **k: output / "addon")
     monkeypatch.setattr(pipeline, "build_pbo", lambda *a, **k: {"status": "built", "pbo_path": "addon.pbo"})
