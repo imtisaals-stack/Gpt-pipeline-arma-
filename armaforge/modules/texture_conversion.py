@@ -39,7 +39,7 @@ def convert_texture_directory(executable: str | Path, input_directory: str | Pat
         except subprocess.TimeoutExpired:
             failures.append({"input": str(item), "error": f"Timed out after {timeout} seconds"})
             continue
-        if not destination.is_file() or destination.stat().st_size == 0:
+        if result.returncode != 0 or not destination.is_file() or destination.stat().st_size == 0:
             failures.append({
                 "input": str(item), "return_code": result.returncode,
                 "stdout": result.stdout[-2000:], "stderr": result.stderr[-2000:],
@@ -47,8 +47,7 @@ def convert_texture_directory(executable: str | Path, input_directory: str | Pat
             })
             continue
         converted.append({"input": str(item), "output": str(destination),
-                          "process_return_code": result.returncode,
-                          "return_code_warning": result.returncode != 0})
+                          "process_return_code": result.returncode})
     if failures:
         raise RuntimeError(f"Texture conversion failed for {len(failures)} of {len(files)} files: {failures[0]}")
     return {"status": "converted", "count": len(converted), "files": converted,
