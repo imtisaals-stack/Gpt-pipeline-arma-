@@ -116,6 +116,9 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         set_progress(40)
         check_cancelled()
 
+        config_options_for_export = dict(arma_config_options or {})
+        config_options_for_export["addon_prefix"] = addon_prefix
+
         if p3d_addon_zip:
             reference_template = None
             if reference_mlod_path:
@@ -137,7 +140,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                 memory_points=memory_points,
                 reference_template=reference_template,
                 reference_scaling_mode=reference_scaling_mode,
-                reference_copy_lods=reference_copy_lods)
+                reference_copy_lods=reference_copy_lods,
+                p3d_materials=config_options_for_export.get("p3d_materials", {}))
         elif reference_mlod_path:
             raise ValueError("A reference MLOD was selected, but the Arma 3 Object Builder add-on ZIP is not configured.")
         else:
@@ -151,8 +155,6 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         check_cancelled()
 
         emit("4/6: Arma addon config, model.cfg and material export")
-        config_options_for_export = dict(arma_config_options or {})
-        config_options_for_export["addon_prefix"] = addon_prefix
         report["stages"]["arma_export"] = export_arma_config(
             output, model.stem, segmented["memory_points"], config_options_for_export)
         check_cancelled()
