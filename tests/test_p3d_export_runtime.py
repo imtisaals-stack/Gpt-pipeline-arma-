@@ -163,3 +163,46 @@ def test_reference_shadow_volume_is_copied_by_resolution_not_lod_enum(tmp_path):
     assert result["metadata"]["generated_shadow_volume_lod"] is None
     assert any(item["lod"] == "10000" for item in result["metadata"]["copied_reference_lods"])
     assert result["metadata"]["round_trip_validated"] is True
+
+
+def test_p3d_material_mapping_assigns_virtual_texture_and_rvmat_paths(tmp_path):
+    material_name = "Body"
+    fixture = tmp_path / "material_model.obj"
+    fixture.write_text(
+        "mtllib material_model.mtl\n"
+        "o material_model\n"
+        "v 0 0 0\n"
+        "v 1 0 0\n"
+        "v 0 1 0\n"
+        "v 0 0 1\n"
+        "usemtl Body\n"
+        "f 1 3 2\n"
+        "f 1 2 4\n"
+        "f 2 3 4\n"
+        "f 3 1 4\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "material_model.mtl").write_text(
+        "newmtl Body\n"
+        "Kd 1.0 1.0 1.0\n",
+        encoding="utf-8",
+    )
+    texture_path = "\\custom\\addon\\ArmaForge\\textures\\body_co.paa"
+    rvmat_path = "\\custom\\addon\\materials\\body.rvmat"
+    result = export_visual_lod(
+        BLENDER, fixture, tmp_path / "material_model.p3d", ADDON_ZIP,
+        timeout=240,
+        p3d_materials={material_name: {"texture": texture_path, "rvmat": rvmat_path}},
+    )
+    assignments = result["metadata"]["p3d_material_assignments"]
+    assert assignments == [{
+        "material_name": "Body",
+        "texture": texture_path,
+        "rvmat": rvmat_path,
+    }]
+    assert result["metadata"]["p3d_material_assignments_round_trip"] == [{
+        "material_name": "Body",
+        "texture": texture_path,
+        "rvmat": rvmat_path,
+        "validated": True,
+    }]
