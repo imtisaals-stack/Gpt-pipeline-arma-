@@ -510,7 +510,8 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
                  generate_fire_geometry: bool = False,
                  memory_points: dict | None = None,
                  reference_template: dict | None = None,
-                 reference_scaling_mode: str = "uniform") -> str:
+                 reference_scaling_mode: str = "uniform",
+                 reference_copy_lods: tuple[str, ...] = ()) -> str:
     return (P3D_EXPORT_SCRIPT
             .replace("__MODEL_PATH__", json.dumps(str(model.resolve())))
             .replace("__OUTPUT_PATH__", json.dumps(str(output.resolve())))
@@ -523,6 +524,7 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
             .replace("__MEMORY_POINTS__", json.dumps(memory_points or {}))
             .replace("__REFERENCE_TEMPLATE__", "None" if reference_template is None else json.dumps(reference_template))
             .replace("__REFERENCE_SCALING_MODE__", json.dumps(reference_scaling_mode))
+            .replace("__REFERENCE_COPY_LODS__", json.dumps(list(reference_copy_lods)))
             .replace("__BASIS_MATRIX__", json.dumps(basis))
             .replace("__FORWARD_AXIS__", json.dumps(forward_axis))
             .replace("__UP_AXIS__", json.dumps(up_axis)))
@@ -537,7 +539,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
                       generate_fire_geometry: bool = False,
                       memory_points: dict | None = None,
                       reference_template: dict | None = None,
-                      reference_scaling_mode: str = "uniform") -> dict:
+                      reference_scaling_mode: str = "uniform",
+                      reference_copy_lods: tuple[str, ...] = ()) -> dict:
     blender, model, output, addon = (
         Path(blender_executable), Path(model_path), Path(output_p3d), Path(addon_zip)
     )
@@ -555,6 +558,12 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
         raise ValueError("Scale must be a finite positive number.")
     if reference_scaling_mode not in {"uniform", "exact_xyz"}:
         raise ValueError("Reference scaling mode must be 'uniform' or 'exact_xyz'.")
+    supported_reference_lods = {"2", "3", "4", "6", "9", "15", "16", "32"}
+    if not isinstance(reference_copy_lods, (list, tuple)) or any(str(x) not in supported_reference_lods for x in reference_copy_lods):
+        raise ValueError("Reference LOD copy selection contains an unsupported LOD type.")
+    reference_copy_lods = tuple(dict.fromkeys(str(x) for x in reference_copy_lods))
+    if reference_copy_lods and reference_template is None:
+        raise ValueError("Reference LOD copying requires a reference MLOD template.")
     if not math.isfinite(float(geometry_total_mass)) or geometry_total_mass <= 0:
         raise ValueError("Geometry LOD total mass must be a finite positive number.")
     if geometry_total_mass < 0.001:
