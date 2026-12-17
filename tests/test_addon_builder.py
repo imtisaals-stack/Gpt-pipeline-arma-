@@ -47,4 +47,4 @@ def test_build_pbo_constructs_command_and_checks_output(tmp_path, monkeypatch):
     result = build_pbo(builder, source, output, "custom/addon", pack_only=True)
     assert result["status"] == "built"
     assert result["pbo_path"].endswith("addon.pbo")
-    assert result["binarized"] is False
+    assert result["binarization_status"] == "skipped"
