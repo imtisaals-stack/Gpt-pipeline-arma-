@@ -650,12 +650,12 @@ metadata = {
     },
     "round_trip_validated": True,
     "limitations": [
-        "Geometry LOD is a convex-hull collision proxy; review scale and collision fit",
-        "Fire Geometry, when enabled, uses one convex hull per disconnected source mesh island; connected concavities still need manual hitbox refinement",
+        "Geometry LOD uses one convex hull per disconnected source island; review collision fit and component mass",
+        "Fire Geometry uses one convex hull per disconnected source island; connected concavities still need manual hitbox refinement",
         "Generated Shadow Volume is a conservative inset convex hull; verify shadow silhouette and LOD linkage in Object Builder and in-game",
         "Memory LOD points are user-supplied coordinates; placement and selection names need model-specific review",
         "No binarization to ODOL",
-        "Imported materials may still need Arma texture and RVMAT configuration",
+        "P3D materials require explicit p3d_materials mappings; unmapped source material slots retain their imported defaults",
     ],
 }
 with open(output_path + ".meta.json", "w", encoding="utf-8") as handle:
