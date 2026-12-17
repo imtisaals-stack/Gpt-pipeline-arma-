@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from armaforge.modules.arma_export import export_arma_starters
+from armaforge.modules.arma_config import export_arma_config
 from armaforge.modules.blender_stage import extract_mesh
 from armaforge.modules.p3d_export import export_visual_lod
 from armaforge.modules.reference_template import inspect_reference_mlod
@@ -36,6 +36,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  memory_points: dict | None = None,
                  reference_mlod_path: str | Path | None = None,
                  reference_scaling_mode: str = "uniform",
+                 arma_config_options: dict | None = None,
                  log: Callable[[str], None] | None = None,
                  progress: Callable[[int], None] | None = None,
                  cancel_check: Callable[[], bool] | None = None) -> dict:
@@ -49,7 +50,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         "Geometry LOD uses an automatically generated convex-hull collision proxy and requires in-game fit review",
         "No ODOL binarization",
         "No PBO packaging",
-        "No PAA texture conversion",
+        "PAA texture conversion requires the separately configured converter executable.",
         "Generated lower-resolution Visual LODs use Decimate and require manual topology review",
         "Heuristic region labels are not semantic weapon-part recognition",
     ]
@@ -132,8 +133,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         check_cancelled()
 
         emit("4/4: Arma starter config and material reference export")
-        report["stages"]["arma_export"] = export_arma_starters(
-            output, model.stem, segmented["memory_points"])
+        report["stages"]["arma_export"] = export_arma_config(
+            output, model.stem, segmented["memory_points"], arma_config_options)
         check_cancelled()
         set_progress(100)
         report["status"] = "completed_with_limitations"
