@@ -212,42 +212,87 @@ if reference_copy_lods:
     for reference_object in imported_reference_objects:
         bpy.data.objects.remove(reference_object, do_unlink=True)
 
-# Build a separate Arma Geometry LOD from the complete source mesh. A convex
-# hull is a conservative collision proxy, not a detailed hitbox. The add-on
-# requires a Component## vertex selection and non-zero per-vertex mass.
-geometry = None
-if "6" not in reference_copy_lods:
-    geometry = active.copy()
-    geometry.data = active.data.copy()
-    geometry.name = "GeometryLOD"
-    geometry.data.name = "GeometryLODMesh"
-    bpy.context.collection.objects.link(geometry)
-    
-    # Remove copied visual modifiers and component groups before constructing the
-    # collision component from the new hull.
-    for modifier in list(geometry.modifiers):
-        geometry.modifiers.remove(modifier)
-    for group in list(geometry.vertex_groups):
-        geometry.vertex_groups.remove(group)
-    
+# Build collision LODs from disconnected source mesh islands. Each loose island
+# becomes its own convex component, avoiding one giant hull that fills gaps
+# between separately modeled parts. Connected concave islands still need review.
+def build_component_hulls(source_object, object_name, mesh_name, lod_type,
+                          component_prefix="Component", shrink_factor=1.0):
+    result = source_object.copy()
+    result.data = source_object.data.copy()
+    result.name = object_name
+    result.data.name = mesh_name
+    bpy.context.collection.objects.link(result)
+    for modifier in list(result.modifiers):
+        result.modifiers.remove(modifier)
+    for group in list(result.vertex_groups):
+        result.vertex_groups.remove(group)
+
     bpy.ops.object.select_all(action="DESELECT")
-    geometry.select_set(True)
-    bpy.context.view_layer.objects.active = geometry
+    result.select_set(True)
+    bpy.context.view_layer.objects.active = result
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.convex_hull()
-    bpy.ops.mesh.quads_convert_to_tris()
+    bpy.ops.mesh.separate(type="LOOSE")
     bpy.ops.object.mode_set(mode="OBJECT")
-    
-    if len(geometry.data.vertices) < 4 or len(geometry.data.polygons) < 4:
-        raise RuntimeError(
-            "Geometry LOD convex hull is not a closed 3D volume. "
-            "Use a source mesh with non-coplanar geometry."
-        )
-    
-    component = geometry.vertex_groups.new(name="Component01")
-    component.add([vertex.index for vertex in geometry.data.vertices], 1.0, "REPLACE")
-    
+    parts = [obj for obj in bpy.context.selected_objects if obj.type == "MESH"]
+    if not parts:
+        parts = [result]
+
+    for index, part in enumerate(parts, start=1):
+        bpy.ops.object.select_all(action="DESELECT")
+        part.select_set(True)
+        bpy.context.view_layer.objects.active = part
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.convex_hull()
+        bpy.ops.mesh.quads_convert_to_tris()
+        bpy.ops.object.mode_set(mode="OBJECT")
+        if len(part.data.vertices) < 4 or len(part.data.polygons) < 4:
+            raise RuntimeError(
+                "%s component %d is not a closed 3D volume; source island is degenerate."
+                % (object_name, index)
+            )
+        if shrink_factor != 1.0:
+            center = sum((vertex.co for vertex in part.data.vertices), Vector()) / len(part.data.vertices)
+            for vertex in part.data.vertices:
+                vertex.co = center + (vertex.co - center) * shrink_factor
+            part.data.update()
+        if component_prefix:
+            component = part.vertex_groups.new(name="%s%02d" % (component_prefix, index))
+            component.add([vertex.index for vertex in part.data.vertices], 1.0, "REPLACE")
+        if str(lod_type) == "10000":
+            # Shadow Volume meshes must not carry textured material assignments.
+            part.data.materials.clear()
+            for polygon in part.data.polygons:
+                polygon.material_index = 0
+            for edge in part.data.edges:
+                edge.use_edge_sharp = True
+
+    bpy.ops.object.select_all(action="DESELECT")
+    for part in parts:
+        part.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    result = bpy.context.view_layer.objects.active
+    result.name = object_name
+    result.data.name = mesh_name
+    props = result.a3ob_properties_object
+    props.is_a3_lod = True
+    props.lod = str(lod_type)
+    props.resolution = 0
+    return result, len(parts)
+
+
+# Geometry LOD: disconnected islands become separate convex components with
+# Component01, Component02, ... selections and mass distributed over all vertices.
+geometry = None
+geometry_component_count = 0
+mass_per_vertex = None
+if "6" not in reference_copy_lods:
+    geometry, geometry_component_count = build_component_hulls(
+        active, "GeometryLOD", "GeometryLODMesh", "6"
+    )
     bm = bmesh.new()
     try:
         bm.from_mesh(geometry.data)
@@ -258,59 +303,25 @@ if "6" not in reference_copy_lods:
         for vertex in bm.verts:
             vertex[mass_layer] = mass_per_vertex
         if abs(bm.calc_volume(signed=True)) <= 1e-9:
-            raise RuntimeError("Geometry LOD convex hull has zero volume; source mesh is degenerate.")
+            raise RuntimeError("Geometry LOD has zero total volume; source mesh is degenerate.")
         if any(not edge.is_manifold for edge in bm.edges):
-            raise RuntimeError("Geometry LOD convex hull is not a closed manifold.")
+            raise RuntimeError("Geometry LOD contains a non-manifold collision component.")
         if any(vertex[mass_layer] < 0.001 for vertex in bm.verts):
             raise RuntimeError("Geometry LOD contains vertices without valid mass.")
         bm.to_mesh(geometry.data)
         geometry.data.update()
     finally:
         bm.free()
-    
-    geometry_props = geometry.a3ob_properties_object
-    geometry_props.is_a3_lod = True
-    geometry_props.lod = "6"
-    geometry_props.resolution = 0
 
 
-# Optional Fire Geometry: a single convex-hull hitbox proxy. This is deliberately
-# opt-in because a single hull cannot represent openings or separate components.
+# Optional Fire Geometry uses the same disconnected-component treatment.
 fire_geometry = None
+fire_component_count = 0
 generate_fire_geometry = bool(generate_fire_geometry and "15" not in reference_copy_lods)
 if generate_fire_geometry:
-    if geometry is not None:
-        fire_geometry = geometry.copy()
-        fire_geometry.data = geometry.data.copy()
-        bpy.context.collection.objects.link(fire_geometry)
-    else:
-        # Geometry LOD is being copied from the reference, so build the optional
-        # Fire Geometry proxy independently from the source visual mesh.
-        fire_geometry = active.copy()
-        fire_geometry.data = active.data.copy()
-        bpy.context.collection.objects.link(fire_geometry)
-        for modifier in list(fire_geometry.modifiers):
-            fire_geometry.modifiers.remove(modifier)
-        for group in list(fire_geometry.vertex_groups):
-            fire_geometry.vertex_groups.remove(group)
-        bpy.ops.object.select_all(action="DESELECT")
-        fire_geometry.select_set(True)
-        bpy.context.view_layer.objects.active = fire_geometry
-        bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.mesh.select_all(action="SELECT")
-        bpy.ops.mesh.convex_hull()
-        bpy.ops.mesh.quads_convert_to_tris()
-        bpy.ops.object.mode_set(mode="OBJECT")
-        if len(fire_geometry.data.vertices) < 4 or len(fire_geometry.data.polygons) < 4:
-            raise RuntimeError("Fire Geometry convex hull is not a closed 3D volume.")
-        fire_component = fire_geometry.vertex_groups.new(name="Component01")
-        fire_component.add([vertex.index for vertex in fire_geometry.data.vertices], 1.0, "REPLACE")
-    fire_geometry.name = "FireGeometryLOD"
-    fire_geometry.data.name = "FireGeometryLODMesh"
-    fire_props = fire_geometry.a3ob_properties_object
-    fire_props.is_a3_lod = True
-    fire_props.lod = "15"
-    fire_props.resolution = 0
+    fire_geometry, fire_component_count = build_component_hulls(
+        active, "FireGeometryLOD", "FireGeometryLODMesh", "15"
+    )
 
 # Optional Memory LOD: each key is an Arma selection name. Values are one
 # coordinate [x,y,z] or a list of coordinates for axes / multi-point markers.
@@ -357,6 +368,8 @@ if geometry is not None:
         "vertex_count": len(geometry.data.vertices),
         "polygon_count": len(geometry.data.polygons),
         "component_selection": "Component01",
+        "component_count": geometry_component_count,
+        "component_selections": ["Component%02d" % (index + 1) for index in range(geometry_component_count)],
         "mass_layer": "a3ob_mass",
         "total_mass_kg": geometry_total_mass,
         "mass_per_vertex": mass_per_vertex,
@@ -368,7 +381,9 @@ if fire_geometry is not None:
         "vertex_count": len(fire_geometry.data.vertices),
         "polygon_count": len(fire_geometry.data.polygons),
         "component_selection": "Component01",
-        "method": "single convex-hull hitbox proxy",
+        "component_count": fire_component_count,
+        "component_selections": ["Component%02d" % (index + 1) for index in range(fire_component_count)],
+        "method": "convex hull per disconnected source mesh island",
     }
 generated_memory_lod = None
 if memory_object is not None:
