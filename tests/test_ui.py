@@ -47,7 +47,7 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     reference_path.write_bytes(b"MLODtest")
     window.reference_mlod_edit.setText(str(reference_path))
     saved = {}
-    monkeypatch.setattr(Settings, "save", lambda self: saved.setdefault("settings", self) and tmp_path / "settings.json")
+    monkeypatch.setattr(Settings, "save", lambda self: (saved.update(settings=self) or tmp_path / "settings.json"))
     monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: QMessageBox.Ok)
 
     assert window._save_settings() is True
