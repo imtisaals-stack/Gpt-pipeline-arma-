@@ -31,6 +31,7 @@ class Settings:
     memory_points_json: str = "{}"
     reference_mlod_path: str = ""
     reference_scaling_mode: str = "uniform"
+    arma_config_json: str = '{"asset_type":"generic"}'
 
     @classmethod
     def load(cls) -> "Settings":
@@ -54,6 +55,12 @@ class Settings:
             except ValueError:
                 return cls()
             if not isinstance(memory_points, dict):
+                return cls()
+            try:
+                arma_config = json.loads(values["arma_config_json"])
+            except ValueError:
+                return cls()
+            if not isinstance(arma_config, dict):
                 return cls()
             if values["forward_axis"] not in AXIS_OPTIONS or values["up_axis"] not in AXIS_OPTIONS:
                 return cls()
