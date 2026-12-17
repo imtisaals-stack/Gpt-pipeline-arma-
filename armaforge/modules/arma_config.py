@@ -124,10 +124,14 @@ def export_arma_config(output_dir: str | Path, model_name: str,
 
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
+    units = [class_name] if cfg_root == "CfgVehicles" else []
+    weapons = [class_name] if cfg_root in {"CfgWeapons", "CfgMagazines"} else []
     patch = (
         "class CfgPatches\n{\n"
         f"    class {class_name}_Patch\n    {{\n"
-        "        units[] = {};\n        weapons[] = {};\n        requiredVersion = 2.00;\n"
+        "        units[] = {" + ", ".join(_q(x) for x in units) + "};\n"
+        "        weapons[] = {" + ", ".join(_q(x) for x in weapons) + "};\n"
+        "        requiredVersion = 2.00;\n"
         "        requiredAddons[] = {" + ", ".join(_q(x) for x in required) + "};\n"
         "    };\n};\n"
     )
@@ -147,6 +151,18 @@ def export_arma_config(output_dir: str | Path, model_name: str,
         props.append("        hiddenSelections[] = {" + ", ".join(_q(x) for x in selections) + "};")
     if textures:
         props.append("        hiddenSelectionsTextures[] = {" + ", ".join(_q(x) for x in textures) + "};")
+    animation_sources = opts.get("animation_sources", [])
+    if not isinstance(animation_sources, list) or any(not isinstance(item, dict) for item in animation_sources):
+        raise ValueError("animation_sources must be an array of objects.")
+    source_blocks = []
+    for item in animation_sources:
+        source_name = _id(item.get("name"), "animation source name")
+        source_type = _id(item.get("source", "user"), "animation source type")
+        period = _num(item.get("anim_period", 1), f"{source_name}.anim_period", 0.000001)
+        phase = _num(item.get("init_phase", 0), f"{source_name}.init_phase")
+        source_blocks.append(f"        class {source_name} {{ source = {_q(source_type)}; animPeriod = {period:g}; initPhase = {phase:g}; }};")
+    if source_blocks:
+        props.append("        class AnimationSources\\n        {\\n" + "\\n".join(source_blocks) + "\\n        };")
     config_path = output / "config.cpp"
     config_path.write_text(
         "// Generated starter. Confirm parent class and requiredAddons for the target game/mod.\n"
