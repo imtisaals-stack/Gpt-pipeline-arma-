@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from armaforge.modules.p3d_export import export_visual_lod
+from armaforge.modules.reference_template import inspect_reference_mlod
 
 
 BLENDER = os.environ.get("BLENDER_EXECUTABLE")
@@ -46,3 +47,29 @@ def test_pipeline_exports_and_reimports_visual_lod_mlod(tmp_path):
     assert result["metadata"]["round_trip_validated"] is True
     assert result["metadata"]["scale_factor"] == 0.01
     assert result["metadata"]["coordinate_frame"]["target_forward_axis"] == "+Y"
+
+
+def test_pipeline_selectively_copies_reference_geometry_fire_and_memory_lods(tmp_path):
+    fixture = Path(__file__).parent / "fixtures" / "simple_tetrahedron.obj"
+    reference_path = tmp_path / "reference.p3d"
+    export_visual_lod(
+        BLENDER, fixture, reference_path, ADDON_ZIP,
+        timeout=240, generate_fire_geometry=True,
+        memory_points={"muzzle": [0.0, 0.0, 1.0]},
+    )
+    reference = inspect_reference_mlod(BLENDER, reference_path, ADDON_ZIP)
+    output = tmp_path / "copied_reference_lods.p3d"
+    result = export_visual_lod(
+        BLENDER, fixture, output, ADDON_ZIP,
+        timeout=240, reference_template=reference,
+        reference_copy_lods=("6", "15", "9"),
+    )
+    assert output.read_bytes()[:4] == b"MLOD"
+    assert set(item["lod"] for item in result["metadata"]["copied_reference_lods"]) == {"6", "15", "9"}
+    assert result["metadata"]["has_geometry_lod"] is True
+    assert result["metadata"]["has_fire_geometry_lod"] is True
+    assert result["metadata"]["has_memory_lod"] is True
+    assert result["metadata"]["generated_geometry_lod"] is None
+    assert result["metadata"]["generated_fire_geometry_lod"] is None
+    assert result["metadata"]["generated_memory_lod"] is None
+    assert result["metadata"]["round_trip_validated"] is True
