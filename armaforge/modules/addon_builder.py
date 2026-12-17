@@ -97,6 +97,8 @@ def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
         relative_rvmat = _addon_relative_path(destination_path, normalized_prefix, "rvmat_files destination")
         if relative_rvmat is None or relative_rvmat.suffix.lower() != ".rvmat":
             raise ValueError("Each rvmat_files destination must be an addon-local .rvmat path.")
+        if not isinstance(source_path, (str, Path)) or not str(source_path).strip():
+            raise ValueError(f"Custom RVMAT source for {destination_path} must be a local file path.")
         local_rvmat = Path(source_path).expanduser()
         if not local_rvmat.is_file():
             raise FileNotFoundError(f"Custom RVMAT source file not found: {local_rvmat}")
@@ -167,7 +169,7 @@ def build_pbo(addon_builder_executable: str | Path, source_directory: str | Path
     if not include_file.is_file():
         include_file.write_text(_INCLUDE_PATTERNS, encoding="utf-8")
     command = [str(builder), str(source), str(output), "-clear",
-               f"-prefix={addon_prefix.replace('/', chr(92))}", f"-project={Path(project_root or source).resolve()}",
+               f"-prefix={normalized_prefix.replace('/', chr(92))}", f"-project={Path(project_root or source).resolve()}",
                f"-include={include_file.resolve()}"]
     if temp_directory:
         Path(temp_directory).mkdir(parents=True, exist_ok=True)
