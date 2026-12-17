@@ -91,6 +91,10 @@ def build_pbo(addon_builder_executable: str | Path, source_directory: str | Path
     if not isinstance(pack_only, bool):
         raise ValueError("pack_only must be a boolean.")
     output.mkdir(parents=True, exist_ok=True)
+    # Never accept a stale PBO from a previous run as this build's output.
+    for previous_pbo in output.glob("*.pbo"):
+        if previous_pbo.is_file():
+            previous_pbo.unlink()
     include_file = source.parent / "AddonBuilder_Includes.txt"
     if not include_file.is_file():
         include_file.write_text(_INCLUDE_PATTERNS, encoding="utf-8")
