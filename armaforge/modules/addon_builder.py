@@ -24,7 +24,7 @@ def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
             shutil.copy2(path, source / name)
     model_path = str((config_options or {}).get("model_path", f"\\ArmaForge\\{Path(model_p3d).name}"))
     relative = PurePosixPath(model_path.replace(chr(92), "/").lstrip("/"))
-    if ".." in relative.parts or not relative.parts:
+    if ".." in relative.parts or not relative.parts or ":" in relative.parts[0]:
         raise ValueError("model_path must remain inside the addon source directory.")
     target = source.joinpath(*relative.parts)
     target.parent.mkdir(parents=True, exist_ok=True)
