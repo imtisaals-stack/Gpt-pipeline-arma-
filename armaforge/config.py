@@ -28,7 +28,8 @@ class Settings:
     p3d_addon_zip: str = ""
     geometry_mass_kg: str = "1.0"
     fire_geometry_enabled: str = "false"
-    memory_points_json: str = "{}"\n    reference_mlod_path: str = ""
+    memory_points_json: str = "{}"
+    reference_mlod_path: str = ""
 
     @classmethod
     def load(cls) -> "Settings":
