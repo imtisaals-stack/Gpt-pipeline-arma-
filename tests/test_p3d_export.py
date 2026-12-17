@@ -28,6 +28,7 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert "scale_factor = 0.01" in script
     assert "geometry_total_mass = 1.0" in script
     assert "generate_fire_geometry = False" in script
+    assert "generate_shadow_volume = False" in script
     assert "memory_points = {}" in script
     assert 'reference_scaling_mode = "uniform"' in script
     assert "mass_per_vertex = geometry_total_mass / len(bm.verts)" in script
@@ -45,6 +46,7 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert "imported_masses = [float(vertex[imported_mass_layer]) for vertex in mass_check.verts]" in script
     assert "not math.isfinite(mass)" in script
     assert "import math" in script
+    assert "bpy.ops.mesh.separate(type=\"LOOSE\")" in script
     assert "Copied reference Geometry LOD contains negative vertex mass values." in script
 
 
