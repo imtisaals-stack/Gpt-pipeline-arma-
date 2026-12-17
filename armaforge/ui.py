@@ -47,6 +47,7 @@ class Worker(QObject):
                 memory_points=json.loads(self.settings.memory_points_json),
                 p3d_addon_zip=self.settings.p3d_addon_zip or None,
                 reference_mlod_path=self.settings.reference_mlod_path or None,
+                reference_scaling_mode=self.settings.reference_scaling_mode,
                 log=self.log.emit,
                 progress=self.progress.emit,
                 cancel_check=self.cancel_event.is_set,
@@ -173,7 +174,13 @@ class MainWindow(QMainWindow):
         reference_row.addWidget(self.reference_mlod_edit, 1)
         reference_row.addWidget(browse_reference)
         form.addRow("Optional reference MLOD P3D", reference_row)
-        form.addRow(QLabel("Uses reference Visual LOD bounds for uniform scale and pivot alignment. Only editable MLOD P3D is supported; ODOL is not editable."))
+        self.reference_scaling_combo = QComboBox()
+        self.reference_scaling_combo.addItem("Uniform — preserve proportions", "uniform")
+        self.reference_scaling_combo.addItem("Exact XYZ — match each dimension", "exact_xyz")
+        current_scaling_index = self.reference_scaling_combo.findData(self.settings.reference_scaling_mode)
+        self.reference_scaling_combo.setCurrentIndex(max(0, current_scaling_index))
+        form.addRow("Reference scaling method", self.reference_scaling_combo)
+        form.addRow(QLabel("Uniform scaling preserves proportions. Exact XYZ independently scales each axis to match the reference bounding box and may distort the model. Pivot alignment is applied in either mode. Only editable MLOD P3D is supported; ODOL is not editable."))
 
         save = QPushButton("Save settings")
         save.clicked.connect(self._save_settings)
@@ -229,6 +236,7 @@ class MainWindow(QMainWindow):
             fire_geometry_enabled="true" if self.fire_geometry_check.isChecked() else "false",
             memory_points_json=self.memory_points_edit.toPlainText().strip() or "{}",
             reference_mlod_path=self.reference_mlod_edit.text().strip(),
+            reference_scaling_mode=str(self.reference_scaling_combo.currentData()),
         )
         try:
             scale_value = float(candidate.scale_factor)
