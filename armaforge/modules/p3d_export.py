@@ -29,6 +29,7 @@ reference_template = __REFERENCE_TEMPLATE__
 reference_scaling_mode = __REFERENCE_SCALING_MODE__
 reference_copy_lods = __REFERENCE_COPY_LODS__
 generate_shadow_volume = __GENERATE_SHADOW_VOLUME__
+p3d_materials = __P3D_MATERIALS__
 if reference_template is not None:
     reference_visual_lods = sorted(
         [item for item in reference_template["lods"] if str(item["lod"]) == "0" and float(item["resolution"]) < 10000],
@@ -86,6 +87,29 @@ if len(mesh_objects) > 1:
 active.name = "VisualLOD"
 active.data.name = "VisualLODMesh"
 active.parent = None
+
+# Apply explicit Arma texture/RVMAT paths to imported Blender material slots.
+material_assignments = []
+available_material_names = {material.name for material in active.data.materials if material}
+missing_material_names = sorted(set(p3d_materials) - available_material_names)
+if missing_material_names:
+    raise RuntimeError(
+        "P3D material mappings refer to source materials that were not imported: "
+        + ", ".join(missing_material_names)
+    )
+for material in active.data.materials:
+    if not material or material.name not in p3d_materials:
+        continue
+    mapping = p3d_materials[material.name]
+    material_props = material.a3ob_properties_material
+    material_props.texture_type = "TEX"
+    material_props.texture_path = mapping["texture"]
+    material_props.material_path = mapping["rvmat"]
+    material_assignments.append({
+        "material_name": material.name,
+        "texture": mapping["texture"],
+        "rvmat": mapping["rvmat"],
+    })
 
 # Bake imported object transforms first so the P3D LOD origin remains at
 # the model origin. Then map the selected source axes to canonical +Y forward,
@@ -427,6 +451,7 @@ export_result = bpy.ops.a3ob.export_p3d(
     sort_sections=True,
     generate_components=True,
     validate_lods=False,
+    relative_paths=not bool(p3d_materials),
 )
 if 'FINISHED' not in export_result:
     raise RuntimeError("P3D export operator did not finish: " + str(export_result))
@@ -564,6 +589,7 @@ metadata = {
         [int(obj.a3ob_properties_object.resolution) for obj in imported_lods]
     ),
     "generated_visual_lods": generated_visual_lods,
+    "p3d_material_assignments": material_assignments,
     "generated_geometry_lod": generated_geometry_lod,
     "has_fire_geometry_lod": imported_fire is not None,
     "generated_fire_geometry_lod": generated_fire_geometry,
@@ -614,7 +640,8 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
                  reference_template: dict | None = None,
                  reference_scaling_mode: str = "uniform",
                  reference_copy_lods: tuple[str, ...] = (),
-                 generate_shadow_volume: bool = False) -> str:
+                 generate_shadow_volume: bool = False,
+                 p3d_materials: dict | None = None) -> str:
     return (P3D_EXPORT_SCRIPT
             .replace("__MODEL_PATH__", json.dumps(str(model.resolve())))
             .replace("__OUTPUT_PATH__", json.dumps(str(output.resolve())))
@@ -629,6 +656,7 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
             .replace("__REFERENCE_SCALING_MODE__", json.dumps(reference_scaling_mode))
             .replace("__REFERENCE_COPY_LODS__", json.dumps(list(reference_copy_lods)))
             .replace("__GENERATE_SHADOW_VOLUME__", repr(bool(generate_shadow_volume)))
+            .replace("__P3D_MATERIALS__", json.dumps(p3d_materials or {}))
             .replace("__BASIS_MATRIX__", json.dumps(basis))
             .replace("__FORWARD_AXIS__", json.dumps(forward_axis))
             .replace("__UP_AXIS__", json.dumps(up_axis)))
@@ -645,7 +673,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
                       reference_template: dict | None = None,
                       reference_scaling_mode: str = "uniform",
                       reference_copy_lods: tuple[str, ...] = (),
-                      generate_shadow_volume: bool = False) -> dict:
+                      generate_shadow_volume: bool = False,
+                      p3d_materials: dict | None = None) -> dict:
     blender, model, output, addon = (
         Path(blender_executable), Path(model_path), Path(output_p3d), Path(addon_zip)
     )
@@ -681,6 +710,28 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
         raise ValueError("Fire Geometry generation flag must be a boolean.")
     if not isinstance(generate_shadow_volume, bool):
         raise ValueError("Shadow Volume generation flag must be a boolean.")
+    if p3d_materials is None:
+        p3d_materials = {}
+    if not isinstance(p3d_materials, dict):
+        raise ValueError("P3D material mappings must be an object keyed by source Blender material name.")
+    normalized_p3d_materials = {}
+    for material_name, mapping in p3d_materials.items():
+        if (not isinstance(material_name, str) or not material_name or not material_name.isascii()
+                or len(material_name) > 63 or not isinstance(mapping, dict)):
+            raise ValueError("Each P3D material mapping needs a non-empty ASCII source material name and an object.")
+        texture = mapping.get("texture")
+        rvmat = mapping.get("rvmat")
+        if not isinstance(texture, str) or not isinstance(rvmat, str) or not texture.strip() or not rvmat.strip():
+            raise ValueError(f"P3D material '{material_name}' requires both texture and rvmat paths.")
+        texture = texture.strip().replace("/", chr(92))
+        rvmat = rvmat.strip().replace("/", chr(92))
+        for value, extension, field in ((texture, ".paa", "texture"), (rvmat, ".rvmat", "RVMAT")):
+            parts = value.lstrip(chr(92)).split(chr(92))
+            if (not value.startswith(chr(92)) or any(part in {"", ".", ".."} for part in parts)
+                    or not value.isascii() or chr(10) in value or chr(13) in value
+                    or not value.lower().endswith(extension)):
+                raise ValueError(f"P3D material '{material_name}' has an invalid Arma virtual {field} path.")
+        normalized_p3d_materials[material_name] = {"texture": texture, "rvmat": rvmat}
     normalized_memory_points = {}
     if memory_points is not None:
         if not isinstance(memory_points, dict):
@@ -724,7 +775,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
             _make_script(model, output, addon, basis, scale, forward_axis, up_axis,
                          tuple(ratios), geometry_total_mass,
                          generate_fire_geometry, normalized_memory_points, reference_template,
-                         reference_scaling_mode, reference_copy_lods, generate_shadow_volume),
+                         reference_scaling_mode, reference_copy_lods, generate_shadow_volume,
+                         normalized_p3d_materials),
             encoding="utf-8",
         )
         command = [
