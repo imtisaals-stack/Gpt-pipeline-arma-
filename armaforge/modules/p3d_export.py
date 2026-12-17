@@ -276,6 +276,7 @@ if "6" not in reference_copy_lods:
 # Optional Fire Geometry: a single convex-hull hitbox proxy. This is deliberately
 # opt-in because a single hull cannot represent openings or separate components.
 fire_geometry = None
+generate_fire_geometry = bool(generate_fire_geometry and "15" not in reference_copy_lods)
 if generate_fire_geometry:
     fire_geometry = geometry.copy()
     fire_geometry.data = geometry.data.copy()
@@ -291,7 +292,7 @@ if generate_fire_geometry:
 # coordinate [x,y,z] or a list of coordinates for axes / multi-point markers.
 memory_object = None
 memory_groups = []
-if memory_points:
+if memory_points and "9" not in reference_copy_lods:
     memory_vertices = []
     for point_name, point_list in memory_points.items():
         indices = []
@@ -326,14 +327,16 @@ generated_visual_lods = [
     }
     for obj in lod_objects
 ]
-generated_geometry_lod = {
-    "vertex_count": len(geometry.data.vertices),
-    "polygon_count": len(geometry.data.polygons),
-    "component_selection": "Component01",
-    "mass_layer": "a3ob_mass",
-    "total_mass_kg": geometry_total_mass,
-    "mass_per_vertex": mass_per_vertex,
-}
+generated_geometry_lod = None
+if geometry is not None:
+    generated_geometry_lod = {
+        "vertex_count": len(geometry.data.vertices),
+        "polygon_count": len(geometry.data.polygons),
+        "component_selection": "Component01",
+        "mass_layer": "a3ob_mass",
+        "total_mass_kg": geometry_total_mass,
+        "mass_per_vertex": mass_per_vertex,
+    }
 generated_fire_geometry = None
 if fire_geometry is not None:
     generated_fire_geometry = {
@@ -394,7 +397,7 @@ imported_fire = next(
     (obj for obj in imported_lods if str(obj.a3ob_properties_object.lod) == "15"),
     None,
 )
-if generate_fire_geometry and imported_fire is None:
+if (generate_fire_geometry or "15" in reference_copy_lods) and imported_fire is None:
     raise RuntimeError("Fire Geometry LOD is missing after P3D re-import.")
 if imported_fire is not None and not any(
     group.name.lower() == "component01" for group in imported_fire.vertex_groups
@@ -405,13 +408,16 @@ imported_memory = next(
     (obj for obj in imported_lods if str(obj.a3ob_properties_object.lod) == "9"),
     None,
 )
-if memory_points and imported_memory is None:
+if (memory_points or "9" in reference_copy_lods) and imported_memory is None:
     raise RuntimeError("Memory LOD is missing after P3D re-import.")
 if imported_memory is not None:
     if len(imported_memory.data.edges) or len(imported_memory.data.polygons):
         raise RuntimeError("Memory LOD is not a point cloud after P3D re-import.")
     imported_memory_names = {group.name.lower() for group in imported_memory.vertex_groups}
-    missing_memory_names = [name for name in memory_points if name.lower() not in imported_memory_names]
+    expected_memory_names = list(memory_points)
+    if "9" in reference_copy_lods:
+        expected_memory_names = [name for lod in reference_template["lods"] if str(lod["lod"]) == "9" for name in lod["selection_names"]]
+    missing_memory_names = [name for name in expected_memory_names if name.lower() not in imported_memory_names]
     if missing_memory_names:
         raise RuntimeError("Memory LOD lost selections: " + ", ".join(missing_memory_names))
 
@@ -438,6 +444,10 @@ try:
 finally:
     mass_check.free()
 
+for copied_lod_id in reference_copy_lods:
+    if not any(str(obj.a3ob_properties_object.lod) == copied_lod_id for obj in imported_lods):
+        raise RuntimeError("Copied reference LOD did not survive P3D round-trip: " + copied_lod_id)
+
 metadata = {
     "format": "MLOD",
     "lod_count": len(imported_lods),
@@ -461,6 +471,7 @@ metadata = {
     "generated_memory_lod": generated_memory_lod,
     "source_model": model_path,
     "reference_template": reference_template,
+    "copied_reference_lods": copied_reference_lods,
     "reference_alignment": reference_alignment,
     "source_mesh_objects": len(mesh_objects),
     "source_vertex_count": vertex_count,
