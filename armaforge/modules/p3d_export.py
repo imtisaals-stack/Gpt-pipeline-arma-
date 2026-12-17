@@ -21,6 +21,10 @@ addon_zip = __ADDON_ZIP__
 scale_factor = __SCALE_FACTOR__
 visual_lod_ratios = __VISUAL_LOD_RATIOS__
 visual_lod_resolutions = __VISUAL_LOD_RESOLUTIONS__
+geometry_total_mass = __GEOMETRY_TOTAL_MASS__
+generate_fire_geometry = __GENERATE_FIRE_GEOMETRY__
+memory_points = __MEMORY_POINTS__
+reference_template = __REFERENCE_TEMPLATE__
 if reference_template is not None:
     reference_visual_lods = sorted(
         [item for item in reference_template["lods"] if str(item["lod"]) == "0"],
@@ -33,10 +37,6 @@ if reference_template is not None:
             max(0.05, min(0.95, float(item["vertex_count"]) / base_vertices))
             for item in reference_visual_lods[1:]
         ]
-geometry_total_mass = __GEOMETRY_TOTAL_MASS__
-generate_fire_geometry = __GENERATE_FIRE_GEOMETRY__
-memory_points = __MEMORY_POINTS__
-reference_template = __REFERENCE_TEMPLATE__
 basis = Matrix(__BASIS_MATRIX__).transposed()
 
 install_result = bpy.ops.preferences.addon_install(filepath=addon_zip, overwrite=True)
@@ -109,7 +109,7 @@ if reference_template is not None:
         raise RuntimeError("Cannot match reference dimensions: source or reference has zero extent.")
     reference_scale = target_largest / source_largest
     source_center = (source_min + source_max) * 0.5
-    reference_translation = target_center - source_center * reference_scale
+    reference_translation = target_origin
     for vertex in active.data.vertices:
         vertex.co = vertex.co * reference_scale + reference_translation
     active.data.update()
