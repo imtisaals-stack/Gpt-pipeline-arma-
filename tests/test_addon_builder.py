@@ -31,8 +31,12 @@ def test_build_pbo_constructs_command_and_checks_output(tmp_path, monkeypatch):
     source.mkdir()
     (source / "config.cpp").write_text("class CfgPatches {};")
     output = tmp_path / "pbo"
+    output.mkdir()
+    stale = output / "stale.pbo"
+    stale.write_bytes(b"old PBO")
 
     def fake_run(command, **kwargs):
+        assert not stale.exists()
         output.mkdir(parents=True, exist_ok=True)
         (output / "addon.pbo").write_bytes(b"PBO")
         assert "-prefix=custom\\addon" in command
