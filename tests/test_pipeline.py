@@ -94,6 +94,12 @@ def test_pipeline_runs_optional_p3d_export_when_addon_is_configured(tmp_path, mo
         assert kwargs["generate_fire_geometry"] is True
         assert kwargs["memory_points"] == {"muzzle": [0, 0, 1]}
         assert kwargs["reference_scaling_mode"] == "exact_xyz"
+        assert kwargs["p3d_materials"] == {
+            "Body": {
+                "texture": "\\custom\\addon\\ArmaForge\\textures\\body_co.paa",
+                "rvmat": "\\custom\\addon\\materials\\body.rvmat",
+            }
+        }
         return {"status": "exported", "format": "MLOD", "p3d_path": str(destination)}
 
     monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
@@ -105,7 +111,16 @@ def test_pipeline_runs_optional_p3d_export_when_addon_is_configured(tmp_path, mo
                                     geometry_total_mass=12.5,
                                     generate_fire_geometry=True,
                                     memory_points={"muzzle": [0, 0, 1]},
-                                    reference_scaling_mode="exact_xyz")
+                                    reference_scaling_mode="exact_xyz",
+                                    addon_prefix="custom/addon",
+                                    arma_config_options={
+                                        "p3d_materials": {
+                                            "Body": {
+                                                "texture": "\\custom\\addon\\ArmaForge\\textures\\body_co.paa",
+                                                "rvmat": "\\custom\\addon\\materials\\body.rvmat",
+                                            }
+                                        }
+                                    })
     assert report["stages"]["p3d_export"]["format"] == "MLOD"
 
 
