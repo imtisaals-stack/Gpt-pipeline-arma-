@@ -45,11 +45,12 @@ class Worker(QObject):
                 scale=float(self.settings.scale_factor),
                 geometry_total_mass=float(self.settings.geometry_mass_kg),
                 generate_fire_geometry=self.settings.fire_geometry_enabled == "true",
+                generate_shadow_volume=self.settings.shadow_volume_enabled == "true",
                 memory_points=json.loads(self.settings.memory_points_json),
                 p3d_addon_zip=self.settings.p3d_addon_zip or None,
                 reference_mlod_path=self.settings.reference_mlod_path or None,
                 reference_scaling_mode=self.settings.reference_scaling_mode,
-                reference_copy_lods=tuple(lod for key, lod in (("reference_copy_geometry", "6"), ("reference_copy_fire_geometry", "15"), ("reference_copy_memory", "9"), ("reference_copy_land_contact", "3"), ("reference_copy_roadway", "2"), ("reference_copy_paths", "4"), ("reference_copy_hitpoints", "16"), ("reference_copy_view_geometry", "32")) if getattr(self.settings, key) == "true"),
+                reference_copy_lods=tuple(lod for key, lod in (("reference_copy_geometry", "6"), ("reference_copy_fire_geometry", "15"), ("reference_copy_memory", "9"), ("reference_copy_land_contact", "3"), ("reference_copy_roadway", "2"), ("reference_copy_paths", "4"), ("reference_copy_hitpoints", "16"), ("reference_copy_view_geometry", "32"), ("reference_copy_shadow_volume", "10000")) if getattr(self.settings, key) == "true"),
                 arma_config_options=json.loads(self.settings.arma_config_json),
                 paa_converter_executable=self.settings.paa_converter_executable or None,
                 texture_input_directory=self.settings.texture_input_directory or None,
@@ -192,7 +193,12 @@ class MainWindow(QMainWindow):
         self.fire_geometry_check = QCheckBox("Generate Fire Geometry convex-hull proxy")
         self.fire_geometry_check.setChecked(self.settings.fire_geometry_enabled == "true")
         form.addRow("Fire Geometry", self.fire_geometry_check)
-        form.addRow(QLabel("Fire Geometry is a coarse single-hull hitbox starter. Inspect and refine it in Object Builder before gameplay use."))
+        form.addRow(QLabel("Disconnected source islands become separate convex components. Connected concavities still require manual refinement."))
+
+        self.shadow_volume_check = QCheckBox("Generate Shadow Volume LOD (10000)")
+        self.shadow_volume_check.setChecked(self.settings.shadow_volume_enabled == "true")
+        form.addRow("Shadow Volume", self.shadow_volume_check)
+        form.addRow(QLabel("Creates an inset, triangulated convex hull as a starting shadow proxy. Inspect its silhouette and linkage in Object Builder and in-game."))
 
         self.memory_points_edit = QPlainTextEdit()
         self.memory_points_edit.setPlainText(self.settings.memory_points_json)
@@ -300,6 +306,7 @@ class MainWindow(QMainWindow):
             ("Paths (4)", "reference_copy_paths"),
             ("Hitpoints (16)", "reference_copy_hitpoints"),
             ("View Geometry (32)", "reference_copy_view_geometry"),
+            ("Shadow Volume 0 (10000)", "reference_copy_shadow_volume"),
         ]
         for label, key in reference_lod_options:
             check = QCheckBox("Copy " + label)
@@ -402,6 +409,8 @@ class MainWindow(QMainWindow):
             reference_copy_paths="true" if self.reference_lod_checks["reference_copy_paths"].isChecked() else "false",
             reference_copy_hitpoints="true" if self.reference_lod_checks["reference_copy_hitpoints"].isChecked() else "false",
             reference_copy_view_geometry="true" if self.reference_lod_checks["reference_copy_view_geometry"].isChecked() else "false",
+            reference_copy_shadow_volume="true" if self.reference_lod_checks["reference_copy_shadow_volume"].isChecked() else "false",
+            shadow_volume_enabled="true" if self.shadow_volume_check.isChecked() else "false",
             arma_config_json=self.arma_config_edit.toPlainText().strip() or '{"asset_type":"generic"}',
             paa_converter_executable=self.paa_converter_edit.text().strip(),
             texture_input_directory=self.texture_directory_edit.text().strip(),
@@ -463,7 +472,7 @@ class MainWindow(QMainWindow):
                 "Forward and up axes must use different base axes."
             )
             return False
-        selected_reference_lods = [key for key in ("reference_copy_geometry", "reference_copy_fire_geometry", "reference_copy_memory", "reference_copy_land_contact", "reference_copy_roadway", "reference_copy_paths", "reference_copy_hitpoints", "reference_copy_view_geometry") if getattr(candidate, key) == "true"]
+        selected_reference_lods = [key for key in ("reference_copy_geometry", "reference_copy_fire_geometry", "reference_copy_memory", "reference_copy_land_contact", "reference_copy_roadway", "reference_copy_paths", "reference_copy_hitpoints", "reference_copy_view_geometry", "reference_copy_shadow_volume") if getattr(candidate, key) == "true"]
         if selected_reference_lods and not candidate.reference_mlod_path:
             QMessageBox.warning(self, "Reference LOD source missing", "Select a reference MLOD P3D before enabling selective LOD copying.")
             return False
