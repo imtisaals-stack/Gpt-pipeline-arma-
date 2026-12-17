@@ -29,6 +29,9 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert "geometry_total_mass = 1.0" in script
     assert "generate_fire_geometry = False" in script
     assert "generate_shadow_volume = False" in script
+    assert "p3d_materials = {}" in script
+    assert "relative_paths=not bool(p3d_materials)" in script
+    assert 'material_props.texture_path = mapping["texture"]' in script
     assert "memory_points = {}" in script
     assert 'reference_scaling_mode = "uniform"' in script
     assert "mass_per_vertex = geometry_total_mass / len(bm.verts)" in script
@@ -203,3 +206,19 @@ def test_export_visual_lod_rejects_unsupported_reference_copy_lod(tmp_path):
     with pytest.raises(ValueError, match="unsupported LOD type"):
         export_visual_lod(blender, model, tmp_path / "copy.p3d", addon,
                           reference_template={"format": "MLOD"}, reference_copy_lods=("99",))
+
+
+@pytest.mark.parametrize("mapping", [
+    {"Body": {"texture": "textures/body.paa", "rvmat": "\\custom\\addon\\body.rvmat"}},
+    {"Body": {"texture": "\\custom\\addon\\body.png", "rvmat": "\\custom\\addon\\body.rvmat"}},
+    {"Body": {"texture": "\\custom\\addon\\body.paa", "rvmat": "\\custom\\addon\\body.txt"}},
+    {"Body": {"texture": "\\custom\\addon\\..\\body.paa", "rvmat": "\\custom\\addon\\body.rvmat"}},
+    {"Body": {"texture": "\\custom\\addon\\body.paa"}},
+])
+def test_export_visual_lod_rejects_invalid_p3d_material_mappings(tmp_path, mapping):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="P3D material"):
+        export_visual_lod(
+            blender, model, tmp_path / "weapon.p3d", addon,
+            p3d_materials=mapping,
+        )
