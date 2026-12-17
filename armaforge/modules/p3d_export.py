@@ -108,7 +108,6 @@ if reference_template is not None:
     if source_largest <= 1e-9 or target_largest <= 1e-9:
         raise RuntimeError("Cannot match reference dimensions: source or reference has zero extent.")
     reference_scale = target_largest / source_largest
-    source_center = (source_min + source_max) * 0.5
     reference_translation = target_origin
     for vertex in active.data.vertices:
         vertex.co = vertex.co * reference_scale + reference_translation
