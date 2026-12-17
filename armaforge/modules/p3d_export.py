@@ -246,7 +246,8 @@ if memory_points:
             indices.append(len(memory_vertices))
             memory_coordinate = (basis @ Vector(point)) * scale_factor
             if reference_template is not None:
-                memory_coordinate = memory_coordinate * reference_scale + reference_translation\n            memory_vertices.append(memory_coordinate)
+                memory_coordinate = memory_coordinate * reference_scale + reference_translation
+            memory_vertices.append(memory_coordinate)
         memory_groups.append((point_name, indices))
 
     memory_mesh = bpy.data.meshes.new("MemoryLODMesh")
