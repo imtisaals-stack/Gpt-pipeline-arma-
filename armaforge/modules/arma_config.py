@@ -5,7 +5,7 @@ import math
 import re
 from pathlib import Path
 
-_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_IDENT = re.compile(r"^[A-Za-z0-9_]+$")
 
 
 def _id(value, field):
@@ -220,6 +220,7 @@ def export_arma_config(output_dir: str | Path, model_name: str,
             "Skeleton bones, sections and animation selections must match P3D named selections.",
             "Weapon, magazine and vehicle gameplay parameters require asset-specific authoring and in-game tests.",
             "RVMAT shader/texture stages require model-specific validation.",
-            "This config generator writes editable source files only; the pipeline has a separate optional Addon Builder packaging stage."
+            "No P3D generation is performed by the config generator; the pipeline exports P3D in a separate stage.",
+            "The pipeline has a separate optional Addon Builder packaging stage."
         ]
     }
