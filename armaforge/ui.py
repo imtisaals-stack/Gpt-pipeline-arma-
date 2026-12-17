@@ -53,6 +53,13 @@ class Worker(QObject):
                 texture_input_directory=self.settings.texture_input_directory or None,
                 texture_conversion_enabled=self.settings.texture_conversion_enabled == "true",
                 texture_conversion_recursive=self.settings.texture_conversion_recursive == "true",
+                pbo_build_enabled=self.settings.pbo_build_enabled == "true",
+                addon_builder_executable=self.settings.addon_builder_executable or None,
+                addon_prefix=self.settings.addon_prefix,
+                addon_project_root=self.settings.addon_project_root or None,
+                binarize_executable=self.settings.binarize_executable or None,
+                addon_signing_key=self.settings.addon_signing_key or None,
+                addon_pack_only=self.settings.addon_pack_only == "true",
                 log=self.log.emit,
                 progress=self.progress.emit,
                 cancel_check=self.cancel_event.is_set,
@@ -189,6 +196,44 @@ class MainWindow(QMainWindow):
         self.texture_recursive_check.setChecked(self.settings.texture_conversion_recursive == "true")
         form.addRow(self.texture_recursive_check)
 
+        self.pbo_build_check = QCheckBox("Build and binarize an Arma PBO after export")
+        self.pbo_build_check.setChecked(self.settings.pbo_build_enabled == "true")
+        form.addRow("Addon packaging", self.pbo_build_check)
+        self.addon_builder_edit = QLineEdit(self.settings.addon_builder_executable)
+        browse_builder = QPushButton("Browse")
+        browse_builder.clicked.connect(self._choose_addon_builder)
+        builder_row = QHBoxLayout()
+        builder_row.addWidget(self.addon_builder_edit, 1)
+        builder_row.addWidget(browse_builder)
+        form.addRow("Arma AddonBuilder.exe", builder_row)
+        self.addon_prefix_edit = QLineEdit(self.settings.addon_prefix)
+        form.addRow("PBO virtual prefix", self.addon_prefix_edit)
+        self.addon_project_edit = QLineEdit(self.settings.addon_project_root)
+        browse_project = QPushButton("Browse")
+        browse_project.clicked.connect(self._choose_addon_project)
+        project_row = QHBoxLayout()
+        project_row.addWidget(self.addon_project_edit, 1)
+        project_row.addWidget(browse_project)
+        form.addRow("Addon project root (optional)", project_row)
+        self.binarize_edit = QLineEdit(self.settings.binarize_executable)
+        browse_binarize = QPushButton("Browse")
+        browse_binarize.clicked.connect(self._choose_binarize)
+        binarize_row = QHBoxLayout()
+        binarize_row.addWidget(self.binarize_edit, 1)
+        binarize_row.addWidget(browse_binarize)
+        form.addRow("Binarize.exe (optional override)", binarize_row)
+        self.signing_key_edit = QLineEdit(self.settings.addon_signing_key)
+        browse_key = QPushButton("Browse")
+        browse_key.clicked.connect(self._choose_signing_key)
+        key_row = QHBoxLayout()
+        key_row.addWidget(self.signing_key_edit, 1)
+        key_row.addWidget(browse_key)
+        form.addRow("PBO signing key (optional)", key_row)
+        self.pack_only_check = QCheckBox("Pack only — do not binarize")
+        self.pack_only_check.setChecked(self.settings.addon_pack_only == "true")
+        form.addRow(self.pack_only_check)
+        form.addRow(QLabel("Binarization is enabled by default in Addon Builder. Pack-only preserves editable MLOD and skips binarization."))
+
         self.p3d_addon_edit = QLineEdit(self.settings.p3d_addon_zip)
         browse_p3d_addon = QPushButton("Browse")
         browse_p3d_addon.clicked.connect(self._choose_p3d_addon)
@@ -240,6 +285,26 @@ class MainWindow(QMainWindow):
         if path:
             self.output_edit.setText(path)
 
+    def _choose_addon_builder(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Choose Arma AddonBuilder.exe", "", "Applications (*.exe);;All files (*)")
+        if path:
+            self.addon_builder_edit.setText(path)
+
+    def _choose_addon_project(self):
+        path = QFileDialog.getExistingDirectory(self, "Choose Addon Builder project root")
+        if path:
+            self.addon_project_edit.setText(path)
+
+    def _choose_binarize(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Choose Binarize.exe", "", "Applications (*.exe);;All files (*)")
+        if path:
+            self.binarize_edit.setText(path)
+
+    def _choose_signing_key(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Choose PBO signing key", "", "BIS private keys (*.biprivatekey);;All files (*)")
+        if path:
+            self.signing_key_edit.setText(path)
+
     def _choose_converter(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "Choose PAA to PNG converter executable", "", "Applications (*.exe);;All files (*)"
@@ -286,6 +351,13 @@ class MainWindow(QMainWindow):
             texture_input_directory=self.texture_directory_edit.text().strip(),
             texture_conversion_enabled="true" if self.texture_conversion_check.isChecked() else "false",
             texture_conversion_recursive="true" if self.texture_recursive_check.isChecked() else "false",
+            pbo_build_enabled="true" if self.pbo_build_check.isChecked() else "false",
+            addon_builder_executable=self.addon_builder_edit.text().strip(),
+            addon_prefix=self.addon_prefix_edit.text().strip(),
+            addon_project_root=self.addon_project_edit.text().strip(),
+            binarize_executable=self.binarize_edit.text().strip(),
+            addon_signing_key=self.signing_key_edit.text().strip(),
+            addon_pack_only="true" if self.pack_only_check.isChecked() else "false",
         )
         try:
             scale_value = float(candidate.scale_factor)
@@ -346,6 +418,23 @@ class MainWindow(QMainWindow):
                         raise ValueError("not MLOD")
             except (OSError, ValueError):
                 QMessageBox.warning(self, "Invalid reference MLOD", "The selected P3D is not an editable MLOD file. ODOL references are not supported.")
+                return False
+        if candidate.pbo_build_enabled == "true":
+            builder = Path(candidate.addon_builder_executable)
+            if not builder.is_file() or builder.suffix.lower() != ".exe":
+                QMessageBox.warning(self, "Invalid Addon Builder", "Select an existing AddonBuilder.exe, or disable PBO building.")
+                return False
+            if not candidate.addon_prefix or any(ch in candidate.addon_prefix for ch in ('"', "\\n", "\\r")):
+                QMessageBox.warning(self, "Invalid PBO prefix", "Enter a non-empty virtual addon prefix without quotes or newlines.")
+                return False
+            if candidate.addon_project_root and not Path(candidate.addon_project_root).is_dir():
+                QMessageBox.warning(self, "Invalid project root", "The optional Addon Builder project root must be an existing folder.")
+                return False
+            if candidate.binarize_executable and not Path(candidate.binarize_executable).is_file():
+                QMessageBox.warning(self, "Invalid Binarize path", "The configured Binarize.exe does not exist.")
+                return False
+            if candidate.addon_signing_key and not Path(candidate.addon_signing_key).is_file():
+                QMessageBox.warning(self, "Invalid signing key", "The configured .biprivatekey file does not exist.")
                 return False
         if candidate.texture_conversion_enabled == "true":
             converter = Path(candidate.paa_converter_executable)
