@@ -32,7 +32,7 @@ def test_build_pbo_constructs_command_and_checks_output(tmp_path, monkeypatch):
     (source / "config.cpp").write_text("class CfgPatches {};")
     output = tmp_path / "pbo"
     output.mkdir()
-    stale = output / "stale.pbo"
+    stale = output / "addon.pbo"
     stale.write_bytes(b"old PBO")
 
     def fake_run(command, **kwargs):
