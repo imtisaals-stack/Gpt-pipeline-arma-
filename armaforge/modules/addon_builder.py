@@ -126,4 +126,7 @@ def build_pbo(addon_builder_executable: str | Path, source_directory: str | Path
         raise RuntimeError("Addon Builder returned success but did not create the expected fresh PBO: " + str(pbo))
     return {"status": "built", "pbo_path": str(pbo), "size_bytes": pbo.stat().st_size,
             "command": command, "pack_only": pack_only,
-            "binarized": not pack_only, "signed": bool(signing_key)}
+            "binarization_status": "skipped" if pack_only else "requested_not_independently_verified",
+            "signed": bool(signing_key),
+            "stdout": (result.stdout or "")[-8000:],
+            "stderr": (result.stderr or "")[-8000:]}
