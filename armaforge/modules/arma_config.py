@@ -94,6 +94,22 @@ def export_arma_config(output_dir: str | Path, model_name: str,
         raise ValueError("hidden_textures and hidden_selections must have equal lengths.")
     if materials and len(materials) != len(selections):
         raise ValueError("hidden_selections_materials and hidden_selections must have equal lengths.")
+    p3d_materials = opts.get("p3d_materials", {})
+    if not isinstance(p3d_materials, dict):
+        raise ValueError("p3d_materials must map source Blender material names to texture/RVMAT objects.")
+    for material_name, mapping in p3d_materials.items():
+        if (not isinstance(material_name, str) or not material_name.strip()
+                or not isinstance(mapping, dict)
+                or not isinstance(mapping.get("texture"), str) or not mapping["texture"].strip()
+                or not isinstance(mapping.get("rvmat"), str) or not mapping["rvmat"].strip()):
+            raise ValueError("Each p3d_materials entry requires a source material name, texture path and RVMAT path.")
+    custom_rvmats = opts.get("rvmat_files", {})
+    if not isinstance(custom_rvmats, dict) or any(
+        not isinstance(destination, str) or not destination.strip()
+        or not isinstance(source, str) or not source.strip()
+        for destination, source in custom_rvmats.items()
+    ):
+        raise ValueError("rvmat_files must map non-empty addon-relative destinations to local source paths.")
 
     skeleton = _id(opts.get("skeleton_name", class_name + "_Skeleton"), "skeleton_name")
     bones = opts.get("skeleton_bones", [])
