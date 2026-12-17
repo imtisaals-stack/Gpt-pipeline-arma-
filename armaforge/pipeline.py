@@ -176,10 +176,19 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                 texture_input_directory, addon_prefix, texture_conversion_recursive)
             if addon_pack_only:
                 report["limitations"].append("PBO was packed without binarization; the model remains editable MLOD.")
-            report["stages"]["package"] = build_pbo(
+            package_result = build_pbo(
                 addon_builder_executable, addon_source, output / "pbo", addon_prefix,
                 project_root=addon_project_root, binarize_executable=binarize_executable,
                 signing_key=addon_signing_key, pack_only=addon_pack_only)
+            report["stages"]["package"] = package_result
+            if package_result.get("stdout"):
+                emit("Addon Builder stdout:\\n" + package_result["stdout"])
+            if package_result.get("stderr"):
+                emit("Addon Builder stderr:\\n" + package_result["stderr"])
+            if not addon_pack_only:
+                report["limitations"].append(
+                    "Addon Builder produced a PBO and requested binarization, but the application cannot independently certify Binarize output; inspect tool logs and test the PBO in Arma 3."
+                )
         else:
             report["stages"]["package"] = {"status": "skipped", "reason": "PBO building is disabled."}
             report["limitations"].append("No PBO was built; enable PBO building and configure Arma Addon Builder to package the addon.")
