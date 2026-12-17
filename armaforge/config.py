@@ -31,6 +31,14 @@ class Settings:
     memory_points_json: str = "{}"
     reference_mlod_path: str = ""
     reference_scaling_mode: str = "uniform"
+    reference_copy_geometry: str = "false"
+    reference_copy_fire_geometry: str = "false"
+    reference_copy_memory: str = "false"
+    reference_copy_land_contact: str = "false"
+    reference_copy_roadway: str = "false"
+    reference_copy_paths: str = "false"
+    reference_copy_hitpoints: str = "false"
+    reference_copy_view_geometry: str = "false"
     arma_config_json: str = '{"asset_type":"generic"}'
     paa_converter_executable: str = ""
     texture_input_directory: str = ""
@@ -64,6 +72,9 @@ class Settings:
             if values["pbo_build_enabled"] not in {"true", "false"} or values["addon_pack_only"] not in {"true", "false"}:
                 return cls()
             if values["reference_scaling_mode"] not in {"uniform", "exact_xyz"}:
+                return cls()
+            reference_copy_keys = ("reference_copy_geometry", "reference_copy_fire_geometry", "reference_copy_memory", "reference_copy_land_contact", "reference_copy_roadway", "reference_copy_paths", "reference_copy_hitpoints", "reference_copy_view_geometry")
+            if any(values[key] not in {"true", "false"} for key in reference_copy_keys):
                 return cls()
             try:
                 memory_points = json.loads(values["memory_points_json"])
