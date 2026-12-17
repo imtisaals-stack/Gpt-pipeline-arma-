@@ -196,7 +196,7 @@ if memory_points:
         indices = []
         for point in point_list:
             indices.append(len(memory_vertices))
-            memory_vertices.append((basis @ Vector(point)) * scale_factor)
+            memory_coordinate = (basis @ Vector(point)) * scale_factor\n            if reference_template is not None:\n                memory_coordinate = memory_coordinate * reference_scale + reference_translation\n            memory_vertices.append(memory_coordinate)
         memory_groups.append((point_name, indices))
 
     memory_mesh = bpy.data.meshes.new("MemoryLODMesh")
@@ -355,7 +355,7 @@ metadata = {
     "generated_fire_geometry_lod": generated_fire_geometry,
     "has_memory_lod": imported_memory is not None,
     "generated_memory_lod": generated_memory_lod,
-    "source_model": model_path,
+    "source_model": model_path,\n    "reference_template": reference_template,\n    "reference_alignment": reference_alignment,
     "source_mesh_objects": len(mesh_objects),
     "source_vertex_count": vertex_count,
     "source_polygon_count": polygon_count,
@@ -391,7 +391,7 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
                  visual_lod_ratios: tuple[float, ...] = (0.5, 0.25),
                  geometry_total_mass: float = 1.0,
                  generate_fire_geometry: bool = False,
-                 memory_points: dict | None = None) -> str:
+                 memory_points: dict | None = None,\n                 reference_template: dict | None = None) -> str:
     return (P3D_EXPORT_SCRIPT
             .replace("__MODEL_PATH__", json.dumps(str(model.resolve())))
             .replace("__OUTPUT_PATH__", json.dumps(str(output.resolve())))
@@ -400,7 +400,7 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
             .replace("__VISUAL_LOD_RATIOS__", json.dumps(list(visual_lod_ratios)))
             .replace("__GEOMETRY_TOTAL_MASS__", repr(float(geometry_total_mass)))
             .replace("__GENERATE_FIRE_GEOMETRY__", repr(bool(generate_fire_geometry)))
-            .replace("__MEMORY_POINTS__", json.dumps(memory_points or {}))
+            .replace("__MEMORY_POINTS__", json.dumps(memory_points or {}))\n            .replace("__REFERENCE_TEMPLATE__", json.dumps(reference_template))
             .replace("__BASIS_MATRIX__", json.dumps(basis))
             .replace("__FORWARD_AXIS__", json.dumps(forward_axis))
             .replace("__UP_AXIS__", json.dumps(up_axis)))
@@ -413,7 +413,7 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
                       visual_lod_ratios: tuple[float, ...] = (0.5, 0.25),
                       geometry_total_mass: float = 1.0,
                       generate_fire_geometry: bool = False,
-                      memory_points: dict | None = None) -> dict:
+                      memory_points: dict | None = None,\n                      reference_template: dict | None = None) -> dict:
     blender, model, output, addon = (
         Path(blender_executable), Path(model_path), Path(output_p3d), Path(addon_zip)
     )
@@ -481,7 +481,7 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
         script.write_text(
             _make_script(model, output, addon, basis, scale, forward_axis, up_axis,
                          tuple(ratios), geometry_total_mass,
-                         generate_fire_geometry, normalized_memory_points),
+                         generate_fire_geometry, normalized_memory_points, reference_template),
             encoding="utf-8",
         )
         command = [
