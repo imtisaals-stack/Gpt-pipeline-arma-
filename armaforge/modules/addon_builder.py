@@ -92,9 +92,8 @@ def build_pbo(addon_builder_executable: str | Path, source_directory: str | Path
         raise ValueError("pack_only must be a boolean.")
     output.mkdir(parents=True, exist_ok=True)
     # Never accept a stale PBO from a previous run as this build's output.
-    for previous_pbo in output.glob("*.pbo"):
-        if previous_pbo.is_file():
-            previous_pbo.unlink()
+    expected_pbo = output / (source.name + ".pbo")
+    expected_pbo.unlink(missing_ok=True)
     include_file = source.parent / "AddonBuilder_Includes.txt"
     if not include_file.is_file():
         include_file.write_text(_INCLUDE_PATTERNS, encoding="utf-8")
@@ -122,13 +121,9 @@ def build_pbo(addon_builder_executable: str | Path, source_directory: str | Path
     if result.returncode != 0:
         raise RuntimeError("Addon Builder failed (exit %s): %s" %
                            (result.returncode, ((result.stderr or "") + "\n" + (result.stdout or ""))[-8000:]))
-    pbo = output / (source.name + ".pbo")
+    pbo = expected_pbo
     if not pbo.is_file():
-        candidates = sorted(output.glob("*.pbo"))
-        if len(candidates) == 1:
-            pbo = candidates[0]
-        else:
-            raise RuntimeError("Addon Builder returned success but no unambiguous PBO was found.")
+        raise RuntimeError("Addon Builder returned success but did not create the expected fresh PBO: " + str(pbo))
     return {"status": "built", "pbo_path": str(pbo), "size_bytes": pbo.stat().st_size,
             "command": command, "pack_only": pack_only,
             "binarized": not pack_only, "signed": bool(signing_key)}
