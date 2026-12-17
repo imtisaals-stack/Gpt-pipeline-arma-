@@ -73,3 +73,21 @@ def test_pipeline_selectively_copies_reference_geometry_fire_and_memory_lods(tmp
     assert result["metadata"]["generated_fire_geometry_lod"] is None
     assert result["metadata"]["generated_memory_lod"] is None
     assert result["metadata"]["round_trip_validated"] is True
+
+
+def test_generated_fire_geometry_can_coexist_with_copied_reference_geometry(tmp_path):
+    fixture = Path(__file__).parent / "fixtures" / "simple_tetrahedron.obj"
+    reference_path = tmp_path / "geometry_reference.p3d"
+    export_visual_lod(BLENDER, fixture, reference_path, ADDON_ZIP, timeout=240)
+    reference = inspect_reference_mlod(BLENDER, reference_path, ADDON_ZIP)
+    output = tmp_path / "copied_geometry_generated_fire.p3d"
+    result = export_visual_lod(
+        BLENDER, fixture, output, ADDON_ZIP, timeout=240,
+        reference_template=reference, reference_copy_lods=("6",),
+        generate_fire_geometry=True,
+    )
+    assert result["metadata"]["has_geometry_lod"] is True
+    assert result["metadata"]["generated_geometry_lod"] is None
+    assert result["metadata"]["has_fire_geometry_lod"] is True
+    assert result["metadata"]["generated_fire_geometry_lod"]["method"] == "single convex-hull hitbox proxy"
+    assert result["metadata"]["round_trip_validated"] is True
