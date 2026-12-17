@@ -27,7 +27,8 @@ if 'FINISHED' not in result:
     raise RuntimeError("MLOD import operator did not finish: " + str(result))
 
 lods = []
-all_points = []\nvisual_points = []
+all_points = []
+visual_points = []
 for obj in bpy.context.scene.objects:
     if obj.type != "MESH" or not obj.a3ob_properties_object.is_a3_lod:
         continue
@@ -36,7 +37,9 @@ for obj in bpy.context.scene.objects:
     if points:
         minimum = [min(float(point[i]) for point in points) for i in range(3)]
         maximum = [max(float(point[i]) for point in points) for i in range(3)]
-        all_points.extend(points)\n        if str(props.lod) == "0":\n            visual_points.extend(points)
+        all_points.extend(points)
+        if str(props.lod) == "0":
+            visual_points.extend(points)
     else:
         minimum, maximum = None, None
     lods.append({
@@ -54,8 +57,9 @@ if not lods:
 if not all_points:
     raise RuntimeError("The supplied MLOD contains no geometry vertices to measure.")
 
-bounds_min = [min(float(point[i]) for point in all_points) for i in range(3)]
-bounds_max = [max(float(point[i]) for point in all_points) for i in range(3)]
+measurement_points = visual_points if visual_points else all_points
+bounds_min = [min(float(point[i]) for point in measurement_points) for i in range(3)]
+bounds_max = [max(float(point[i]) for point in measurement_points) for i in range(3)]
 dimensions = [bounds_max[i] - bounds_min[i] for i in range(3)]
 if any(value <= 1e-9 for value in dimensions):
     raise RuntimeError("Reference MLOD has a zero or near-zero overall dimension.")
