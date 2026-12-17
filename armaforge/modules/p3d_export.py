@@ -105,7 +105,8 @@ if reference_template is not None:
         "reference_dimensions": list(reference_template["dimensions"]),
         "source_dimensions_before_match": [float(value) for value in source_dimensions],
         "matched_source_dimensions": [float(value * reference_scale) for value in source_dimensions],
-        "reference_bounds_center": list(reference_template["bounds_center"]),\n        "reference_origin": list(reference_template["origin"]),
+        "reference_bounds_center": list(reference_template["bounds_center"]),
+        "reference_origin": list(reference_template["origin"]),
         "uniform_scale_multiplier": float(reference_scale),
         "translation": [float(value) for value in reference_translation],
         "dimension_match_note": "Largest dimension matches exactly; other axes differ if model proportions differ.",
@@ -440,7 +441,7 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
             .replace("__GEOMETRY_TOTAL_MASS__", repr(float(geometry_total_mass)))
             .replace("__GENERATE_FIRE_GEOMETRY__", repr(bool(generate_fire_geometry)))
             .replace("__MEMORY_POINTS__", json.dumps(memory_points or {}))
-            .replace("__REFERENCE_TEMPLATE__", json.dumps(reference_template))\n            .replace("__REFERENCE_TEMPLATE__", json.dumps(reference_template))
+            .replace("__REFERENCE_TEMPLATE__", json.dumps(reference_template))
             .replace("__BASIS_MATRIX__", json.dumps(basis))
             .replace("__FORWARD_AXIS__", json.dumps(forward_axis))
             .replace("__UP_AXIS__", json.dumps(up_axis)))
