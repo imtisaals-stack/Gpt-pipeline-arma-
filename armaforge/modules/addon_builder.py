@@ -22,7 +22,8 @@ def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
         path = output / name
         if path.is_file():
             shutil.copy2(path, source / name)
-    model_path = str((config_options or {}).get("model_path", f"\\ArmaForge\\{Path(model_p3d).name}"))
+    default_model_path = chr(92) + addon_prefix.replace("/", chr(92)) + chr(92) + "ArmaForge" + chr(92) + Path(model_p3d).name
+    model_path = str((config_options or {}).get("model_path", default_model_path))
     relative = PurePosixPath(model_path.replace(chr(92), "/").lstrip("/"))
     prefix_parts = PurePosixPath(addon_prefix.replace(chr(92), "/").strip("/")).parts
     if (".." in relative.parts or not relative.parts or ":" in relative.parts[0]
