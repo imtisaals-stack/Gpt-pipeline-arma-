@@ -173,7 +173,9 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
             emit("6/6: Preparing addon source and building PBO")
             addon_source = prepare_addon_source(
                 output, output / f"{model.stem}.p3d", config_options_for_export,
-                texture_input_directory, addon_prefix)
+                texture_input_directory, addon_prefix, texture_conversion_recursive)
+            if addon_pack_only:
+                report["limitations"].append("PBO was packed without binarization; the model remains editable MLOD.")
             report["stages"]["package"] = build_pbo(
                 addon_builder_executable, addon_source, output / "pbo", addon_prefix,
                 project_root=addon_project_root, binarize_executable=binarize_executable,
