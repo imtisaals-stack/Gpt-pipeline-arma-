@@ -165,7 +165,16 @@ class MainWindow(QMainWindow):
         form.addRow(QLabel("Use 1.0 for unchanged units; use 0.01 for centimetres to metres."))
         form.addRow(QLabel("Optional: set the Arma 3 Object Builder add-on ZIP to enable editable MLOD P3D export."))
 
-        self.reference_mlod_edit = QLineEdit(self.settings.reference_mlod_path)\n        browse_reference = QPushButton("Browse")\n        browse_reference.clicked.connect(self._choose_reference_mlod)\n        reference_row = QHBoxLayout()\n        reference_row.addWidget(self.reference_mlod_edit, 1)\n        reference_row.addWidget(browse_reference)\n        form.addRow("Optional reference MLOD P3D", reference_row)\n        form.addRow(QLabel("Reference matching is being added in stages. Only editable MLOD P3D files are supported; ODOL is not editable."))\n\n        save = QPushButton("Save settings")
+        self.reference_mlod_edit = QLineEdit(self.settings.reference_mlod_path)
+        browse_reference = QPushButton("Browse")
+        browse_reference.clicked.connect(self._choose_reference_mlod)
+        reference_row = QHBoxLayout()
+        reference_row.addWidget(self.reference_mlod_edit, 1)
+        reference_row.addWidget(browse_reference)
+        form.addRow("Optional reference MLOD P3D", reference_row)
+        form.addRow(QLabel("Uses reference Visual LOD bounds for uniform scale and centre alignment. Only editable MLOD P3D is supported; ODOL is not editable."))
+
+        save = QPushButton("Save settings")
         save.clicked.connect(self._save_settings)
         form.addRow(save)
         form.addRow(QLabel("Blender must be installed separately."))
@@ -199,7 +208,14 @@ class MainWindow(QMainWindow):
         if path:
             self.p3d_addon_edit.setText(path)
 
-    def _choose_reference_mlod(self):\n        path, _ = QFileDialog.getOpenFileName(\n            self, "Choose reference MLOD P3D", "", "Arma P3D models (*.p3d)"\n        )\n        if path:\n            self.reference_mlod_edit.setText(path)\n\n    def _save_settings(self) -> bool:
+    def _choose_reference_mlod(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose reference MLOD P3D", "", "Arma P3D models (*.p3d)"
+        )
+        if path:
+            self.reference_mlod_edit.setText(path)
+
+    def _save_settings(self) -> bool:
         candidate = Settings(
             blender_executable=self.blender_edit.text().strip(),
             output_directory=self.output_edit.text().strip(),
