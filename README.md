@@ -11,7 +11,7 @@ Windows desktop workbench for a staged Arma 3 asset-preparation workflow.
 - Coordinate-frame-aware spatial region labels, with optional PyTorch checkpoint support; axis mapping and scale are configurable in the UI.
 - Optional reference MLOD inspection through Arma 3 Object Builder: extracts Visual LOD dimensions, bounding box, pivot origin, LOD inventory/resolutions, per-LOD bounds and named selections; the exporter can scale the source model either uniformly to the reference largest dimension or independently along X/Y/Z to match all three reference dimensions, align its pivot to the reference Visual LOD origin, and approximate the reference Visual LOD count/resolutions from its inventory.
 - Optional Arma 3 Object Builder integration that exports an editable MLOD P3D with three generated Visual-resolution LODs (ratios 1.0, 0.5, 0.25), plus a convex-hull Geometry LOD with a Component01 selection and per-vertex mass distributed from a configurable total mass (default 1 kg); it re-imports the P3D and verifies the imported mass sum.
-- Optional Arma 3 Object Builder integration that exports an editable MLOD P3D containing one Visual LOD and re-imports it to verify the result.
+- Optional Arma 3 Object Builder integration that exports an editable MLOD P3D with Visual LODs derived from the source model or reference Visual LOD inventory, plus generated or selectively copied specialized LODs; it re-imports the P3D to validate supported LOD round trips.
 - JSON region-centroid reference data, segmentation metadata, configurable config.cpp/model.cfg generation, and RVMAT material templates.
 - Stage-milestone progress reporting, safe-boundary cancellation, and a single-file Windows EXE build with a startup smoke test.
 - Unit tests, mocked integration tests, GUI construction tests, and real Blender OBJ/FBX and MLOD P3D integration tests, including Visual and Geometry LOD round-trip checks.
@@ -22,8 +22,6 @@ When a reference MLOD is supplied, its Visual LOD inventory and resolutions are 
 The default segmentation is heuristic, not trained AI or semantic weapon-part recognition. Visual LOD reduction currently uses fixed default ratios of 0.5 and 0.25 in addition to the full-resolution mesh; the export function accepts custom strictly descending ratios. It assumes +Y forward and +Z up by default, but both axes can be changed under External Tools. The model scale factor defaults to 1.0; use 0.01 when converting centimetre-sized source coordinates to metres. Region centroids remain in the original Blender world-space coordinates.
 
 Blender is an external dependency and must be installed separately. Its executable path is configurable in the application and can be left blank until you configure it.
-
-The P3D exporter uses the third-party **Arma 3 Object Builder** Blender add-on (GPL-3.0), which is not bundled in this repository. Download its ZIP from the [official releases page](https://github.com/MrClock8163/Arma3ObjectBuilder/releases/latest), then select that ZIP under **External Tools → Arma 3 Object Builder ZIP**. If the field is blank, the pipeline skips P3D export and still produces the other outputs.
 
 The P3D exporter uses the third-party **Arma 3 Object Builder** Blender add-on (GPL-3.0), which is not bundled in this repository. Download its ZIP from the [official releases page](https://github.com/MrClock8163/Arma3ObjectBuilder/releases/latest), then select that ZIP under **External Tools → Arma 3 Object Builder ZIP**. If the field is blank, the pipeline skips P3D export and still produces the other outputs.
 
