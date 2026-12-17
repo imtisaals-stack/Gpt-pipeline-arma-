@@ -40,6 +40,7 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert '"source_forward_axis": "-Y"' in script
     assert '"source_up_axis": "+Z"' in script
     assert "basis @ vertex.co" in script
+    assert "reference_copy_lods = []" in script
 
 
 def test_export_visual_lod_runs_and_validates_mlod(tmp_path, monkeypatch):
@@ -181,3 +182,17 @@ def test_export_visual_lod_rejects_unknown_reference_scaling_mode(tmp_path):
             blender, model, tmp_path / "weapon.p3d", addon,
             reference_scaling_mode="stretch-whatever",
         )
+
+
+def test_export_visual_lod_requires_reference_for_copy_selection(tmp_path):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="requires a reference MLOD"):
+        export_visual_lod(blender, model, tmp_path / "copy.p3d", addon,
+                          reference_copy_lods=("6",))
+
+
+def test_export_visual_lod_rejects_unsupported_reference_copy_lod(tmp_path):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="unsupported LOD type"):
+        export_visual_lod(blender, model, tmp_path / "copy.p3d", addon,
+                          reference_template={"format": "MLOD"}, reference_copy_lods=("99",))
