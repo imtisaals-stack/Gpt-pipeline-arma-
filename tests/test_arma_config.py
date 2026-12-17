@@ -9,7 +9,7 @@ def test_generates_generic_config_model_cfg_and_rvmat(tmp_path):
     result = export_arma_config(tmp_path, "sample_model", {"muzzle": [[0, 0, 1]]})
     assert (tmp_path / "config.cpp").is_file()
     assert (tmp_path / "model.cfg").is_file()
-    assert (tmp_path / "AF_sample_model.rvmat").is_file() is False
+    assert (tmp_path / "sample_model.rvmat").is_file()
     assert result["config_cpp"].endswith("config.cpp")
     assert result["model_cfg"].endswith("model.cfg")
     assert json.loads((tmp_path / "memory_points.json").read_text()) == {"muzzle": [[0, 0, 1]]}
@@ -40,6 +40,7 @@ def test_generates_weapon_class_and_model_animations(tmp_path):
     assert "class AF_Rifle: Rifle_Base_F" in config
     assert "magazines[]" in config
     assert 'class bolt_action' in model_cfg
+    assert 'class rifle: Default' in model_cfg
     assert 'selection = "bolt"' in model_cfg
     assert result["class_name"] == "AF_Rifle"
 
