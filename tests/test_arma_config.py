@@ -17,6 +17,7 @@ def test_generates_generic_config_model_cfg_and_rvmat(tmp_path):
     assert "class CfgPatches" in config
     assert "class CfgVehicles" in config
     assert "class sample_model: ThingX" in config
+    assert 'units[] = {"sample_model"};' in config
 
 
 def test_generates_weapon_class_and_model_animations(tmp_path):
@@ -29,6 +30,7 @@ def test_generates_weapon_class_and_model_animations(tmp_path):
         "magazines": ["30Rnd_65x39_caseless_mag"],
         "skeleton_bones": [["bolt", ""], ["bolt_axis", ""]],
         "sections": ["body", "bolt"],
+        "animation_sources": [{"name": "bolt_user", "source": "user", "anim_period": 0.2}],
         "animations": [{
             "name": "bolt_action", "type": "translation", "source": "reload",
             "selection": "bolt", "axis": "bolt_axis", "start_value": 0, "end_value": -0.1
@@ -39,6 +41,9 @@ def test_generates_weapon_class_and_model_animations(tmp_path):
     assert "class CfgWeapons" in config
     assert "class AF_Rifle: Rifle_Base_F" in config
     assert "magazines[]" in config
+    assert 'weapons[] = {"AF_Rifle"};' in config
+    assert "class AnimationSources" in config
+    assert "class bolt_user" in config
     assert 'class bolt_action' in model_cfg
     assert 'class rifle: Default' in model_cfg
     assert 'selection = "bolt"' in model_cfg
