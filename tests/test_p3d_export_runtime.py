@@ -84,6 +84,19 @@ def test_disconnected_source_islands_become_separate_collision_components(tmp_pa
     assert result["metadata"]["round_trip_validated"] is True
 
 
+def test_optional_shadow_volume_round_trips_as_triangulated_lod(tmp_path):
+    fixture = Path(__file__).parent / "fixtures" / "simple_tetrahedron.obj"
+    result = export_visual_lod(
+        BLENDER, fixture, tmp_path / "shadow_volume.p3d", ADDON_ZIP,
+        timeout=240, generate_shadow_volume=True,
+    )
+    shadow = result["metadata"]["generated_shadow_volume_lod"]
+    assert shadow["lod"] == "10000"
+    assert shadow["vertex_count"] >= 4
+    assert result["metadata"]["has_shadow_volume_lod"] is True
+    assert result["metadata"]["round_trip_validated"] is True
+
+
 def test_pipeline_selectively_copies_reference_geometry_fire_and_memory_lods(tmp_path):
     fixture = Path(__file__).parent / "fixtures" / "simple_tetrahedron.obj"
     reference_path = tmp_path / "reference.p3d"
