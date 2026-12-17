@@ -424,7 +424,7 @@ class MainWindow(QMainWindow):
             if not builder.is_file() or builder.suffix.lower() != ".exe":
                 QMessageBox.warning(self, "Invalid Addon Builder", "Select an existing AddonBuilder.exe, or disable PBO building.")
                 return False
-            if not candidate.addon_prefix or any(ch in candidate.addon_prefix for ch in ('"', "\\n", "\\r")):
+            if not candidate.addon_prefix or any(ch in candidate.addon_prefix for ch in ('"', chr(10), chr(13))):
                 QMessageBox.warning(self, "Invalid PBO prefix", "Enter a non-empty virtual addon prefix without quotes or newlines.")
                 return False
             if candidate.addon_project_root and not Path(candidate.addon_project_root).is_dir():
