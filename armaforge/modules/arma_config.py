@@ -62,7 +62,7 @@ def export_arma_config(output_dir: str | Path, model_name: str,
     model = str(opts.get("model_path", f"\\ArmaForge\\{class_name}.p3d")).strip()
     if not display or not model or '"' in model or "\n" in model:
         raise ValueError("display_name and model_path must be non-empty; model_path cannot contain quotes or newlines.")
-    model_file_stem = model.replace("\\\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    model_file_stem = model.replace(chr(92), "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
     model_cfg_class = _id(opts.get("model_cfg_class", model_file_stem), "model_cfg_class")
     author = str(opts.get("author", "")).strip()
     required = _strings(opts.get("required_addons", default_addons), "required_addons")
