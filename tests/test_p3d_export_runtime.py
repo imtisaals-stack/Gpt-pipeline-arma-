@@ -91,7 +91,8 @@ def test_optional_shadow_volume_round_trips_as_triangulated_lod(tmp_path):
         timeout=240, generate_shadow_volume=True,
     )
     shadow = result["metadata"]["generated_shadow_volume_lod"]
-    assert shadow["lod"] == "10000"
+    assert shadow["lod"] == "0"
+    assert shadow["resolution"] == 10000
     assert shadow["vertex_count"] >= 4
     assert result["metadata"]["has_shadow_volume_lod"] is True
     assert result["metadata"]["round_trip_validated"] is True
@@ -138,4 +139,26 @@ def test_generated_fire_geometry_can_coexist_with_copied_reference_geometry(tmp_
     assert result["metadata"]["generated_geometry_lod"] is None
     assert result["metadata"]["has_fire_geometry_lod"] is True
     assert result["metadata"]["generated_fire_geometry_lod"]["method"] == "convex hull per disconnected source mesh island"
+    assert result["metadata"]["round_trip_validated"] is True
+
+
+def test_reference_shadow_volume_is_copied_by_resolution_not_lod_enum(tmp_path):
+    fixture = Path(__file__).parent / "fixtures" / "simple_tetrahedron.obj"
+    reference_path = tmp_path / "shadow_reference.p3d"
+    export_visual_lod(
+        BLENDER, fixture, reference_path, ADDON_ZIP,
+        timeout=240, generate_shadow_volume=True,
+    )
+    reference = inspect_reference_mlod(BLENDER, reference_path, ADDON_ZIP)
+    assert any(str(item["lod"]) == "0" and int(item["resolution"]) == 10000
+               for item in reference["lods"])
+    output = tmp_path / "copied_shadow_volume.p3d"
+    result = export_visual_lod(
+        BLENDER, fixture, output, ADDON_ZIP,
+        timeout=240, reference_template=reference,
+        reference_copy_lods=("10000",),
+    )
+    assert result["metadata"]["has_shadow_volume_lod"] is True
+    assert result["metadata"]["generated_shadow_volume_lod"] is None
+    assert any(item["lod"] == "10000" for item in result["metadata"]["copied_reference_lods"])
     assert result["metadata"]["round_trip_validated"] is True
