@@ -104,7 +104,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                 forward_axis=forward_axis, up_axis=up_axis,
                 geometry_total_mass=geometry_total_mass,
                 generate_fire_geometry=generate_fire_geometry,
-                memory_points=memory_points)
+                memory_points=memory_points,\n                reference_template=reference_template)
         else:
             emit("3/4: P3D export skipped (Arma 3 Object Builder ZIP not configured)")
             report["stages"]["p3d_export"] = {
