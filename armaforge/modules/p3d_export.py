@@ -137,7 +137,7 @@ if reference_template is not None:
 lod_props = active.a3ob_properties_object
 lod_props.is_a3_lod = True
 lod_props.lod = "0"
-lod_props.resolution = visual_lod_resolutions[0] if visual_lod_resolutions else 1
+lod_props.resolution = int(round(visual_lod_resolutions[0])) if visual_lod_resolutions else 1
 
 vertex_count = len(active.data.vertices)
 polygon_count = len(active.data.polygons)
@@ -166,7 +166,7 @@ for lod_index, ratio in enumerate(visual_lod_ratios, start=1):
     lod_props = lod_object.a3ob_properties_object
     lod_props.is_a3_lod = True
     lod_props.lod = "0"
-    lod_props.resolution = visual_lod_resolutions[lod_index] if lod_index < len(visual_lod_resolutions) else 2 ** lod_index
+    lod_props.resolution = int(round(visual_lod_resolutions[lod_index])) if lod_index < len(visual_lod_resolutions) else 2 ** lod_index
     lod_objects.append(lod_object)
 
 # Build a separate Arma Geometry LOD from the complete source mesh. A convex
