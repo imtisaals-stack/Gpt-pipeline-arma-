@@ -492,7 +492,7 @@ class MainWindow(QMainWindow):
                 return False
             normalized_prefix = candidate.addon_prefix.replace(chr(92), "/").strip("/")
             if (not normalized_prefix or any(part in {"", ".", ".."} for part in normalized_prefix.split("/"))
-                    or ":" in normalized_prefix or any(ch in candidate.addon_prefix for ch in ('"', chr(10), chr(13))):
+                    or ":" in normalized_prefix or any(ch in candidate.addon_prefix for ch in ('"', chr(10), chr(13)))):
                 QMessageBox.warning(self, "Invalid PBO prefix", "Enter a non-empty virtual addon prefix without quotes or newlines.")
                 return False
             if candidate.addon_project_root and not Path(candidate.addon_project_root).is_dir():
