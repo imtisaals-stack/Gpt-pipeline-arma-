@@ -30,6 +30,7 @@ class Settings:
     fire_geometry_enabled: str = "false"
     memory_points_json: str = "{}"
     reference_mlod_path: str = ""
+    reference_scaling_mode: str = "uniform"
 
     @classmethod
     def load(cls) -> "Settings":
@@ -45,6 +46,8 @@ class Settings:
             if not all(isinstance(value, str) for value in values.values()):
                 return cls()
             if values["fire_geometry_enabled"] not in {"true", "false"}:
+                return cls()
+            if values["reference_scaling_mode"] not in {"uniform", "exact_xyz"}:
                 return cls()
             try:
                 memory_points = json.loads(values["memory_points_json"])
