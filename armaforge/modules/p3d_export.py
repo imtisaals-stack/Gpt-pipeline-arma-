@@ -278,11 +278,34 @@ if "6" not in reference_copy_lods:
 fire_geometry = None
 generate_fire_geometry = bool(generate_fire_geometry and "15" not in reference_copy_lods)
 if generate_fire_geometry:
-    fire_geometry = geometry.copy()
-    fire_geometry.data = geometry.data.copy()
+    if geometry is not None:
+        fire_geometry = geometry.copy()
+        fire_geometry.data = geometry.data.copy()
+        bpy.context.collection.objects.link(fire_geometry)
+    else:
+        # Geometry LOD is being copied from the reference, so build the optional
+        # Fire Geometry proxy independently from the source visual mesh.
+        fire_geometry = active.copy()
+        fire_geometry.data = active.data.copy()
+        bpy.context.collection.objects.link(fire_geometry)
+        for modifier in list(fire_geometry.modifiers):
+            fire_geometry.modifiers.remove(modifier)
+        for group in list(fire_geometry.vertex_groups):
+            fire_geometry.vertex_groups.remove(group)
+        bpy.ops.object.select_all(action="DESELECT")
+        fire_geometry.select_set(True)
+        bpy.context.view_layer.objects.active = fire_geometry
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.convex_hull()
+        bpy.ops.mesh.quads_convert_to_tris()
+        bpy.ops.object.mode_set(mode="OBJECT")
+        if len(fire_geometry.data.vertices) < 4 or len(fire_geometry.data.polygons) < 4:
+            raise RuntimeError("Fire Geometry convex hull is not a closed 3D volume.")
+        fire_component = fire_geometry.vertex_groups.new(name="Component01")
+        fire_component.add([vertex.index for vertex in fire_geometry.data.vertices], 1.0, "REPLACE")
     fire_geometry.name = "FireGeometryLOD"
     fire_geometry.data.name = "FireGeometryLODMesh"
-    bpy.context.collection.objects.link(fire_geometry)
     fire_props = fire_geometry.a3ob_properties_object
     fire_props.is_a3_lod = True
     fire_props.lod = "15"
