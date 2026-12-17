@@ -25,6 +25,7 @@ geometry_total_mass = __GEOMETRY_TOTAL_MASS__
 generate_fire_geometry = __GENERATE_FIRE_GEOMETRY__
 memory_points = __MEMORY_POINTS__
 reference_template = __REFERENCE_TEMPLATE__
+reference_scaling_mode = __REFERENCE_SCALING_MODE__
 if reference_template is not None:
     reference_visual_lods = sorted(
         [item for item in reference_template["lods"] if str(item["lod"]) == "0"],
@@ -95,6 +96,7 @@ active.data.update()
 # align bounding-box centres. This preserves proportions rather than distorting axes.
 reference_alignment = None
 reference_scale = 1.0
+reference_axis_scales = Vector((1.0, 1.0, 1.0))
 reference_translation = Vector((0.0, 0.0, 0.0))
 if reference_template is not None:
     target_dimensions = Vector(reference_template["dimensions"])
@@ -103,25 +105,33 @@ if reference_template is not None:
     source_min = Vector([min(point[i] for point in source_points) for i in range(3)])
     source_max = Vector([max(point[i] for point in source_points) for i in range(3)])
     source_dimensions = source_max - source_min
-    source_largest = max(source_dimensions)
-    target_largest = max(target_dimensions)
-    if source_largest <= 1e-9 or target_largest <= 1e-9:
-        raise RuntimeError("Cannot match reference dimensions: source or reference has zero extent.")
-    reference_scale = target_largest / source_largest
+    if any(value <= 1e-9 for value in source_dimensions) or any(value <= 1e-9 for value in target_dimensions):
+        raise RuntimeError("Cannot match reference dimensions: source or reference has a zero-extent axis.")
+    if reference_scaling_mode == "uniform":
+        reference_scale = max(target_dimensions) / max(source_dimensions)
+        reference_axis_scales = Vector((reference_scale, reference_scale, reference_scale))
+        scaling_description = "uniform fit by largest bounding-box dimension; proportions preserved"
+    elif reference_scaling_mode == "exact_xyz":
+        reference_axis_scales = Vector(tuple(target_dimensions[i] / source_dimensions[i] for i in range(3)))
+        scaling_description = "independent X/Y/Z fit; source proportions may be distorted"
+    else:
+        raise RuntimeError("Unsupported reference scaling mode: " + str(reference_scaling_mode))
     reference_translation = target_origin
     for vertex in active.data.vertices:
-        vertex.co = vertex.co * reference_scale + reference_translation
+        vertex.co = Vector(tuple(vertex.co[i] * reference_axis_scales[i] for i in range(3))) + reference_translation
     active.data.update()
     reference_alignment = {
-        "method": "uniform fit by largest bounding-box dimension; proportions preserved",
+        "mode": reference_scaling_mode,
+        "method": scaling_description,
         "reference_dimensions": list(reference_template["dimensions"]),
         "source_dimensions_before_match": [float(value) for value in source_dimensions],
-        "matched_source_dimensions": [float(value * reference_scale) for value in source_dimensions],
+        "matched_source_dimensions": [float(value * reference_axis_scales[i]) for i, value in enumerate(source_dimensions)],
         "reference_bounds_center": list(reference_template["bounds_center"]),
         "reference_origin": list(reference_template["origin"]),
-        "uniform_scale_multiplier": float(reference_scale),
+        "axis_scale_multipliers": [float(value) for value in reference_axis_scales],
+        "uniform_scale_multiplier": float(reference_scale) if reference_scaling_mode == "uniform" else None,
         "translation": [float(value) for value in reference_translation],
-        "dimension_match_note": "Largest dimension matches exactly; other axes differ if model proportions differ.",
+        "dimension_match_note": "Exact XYZ mode matches all three bounding-box dimensions; uniform mode matches the largest dimension only.",
     }
 
 lod_props = active.a3ob_properties_object
@@ -444,7 +454,8 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
                  geometry_total_mass: float = 1.0,
                  generate_fire_geometry: bool = False,
                  memory_points: dict | None = None,
-                 reference_template: dict | None = None) -> str:
+                 reference_template: dict | None = None,
+                 reference_scaling_mode: str = "uniform") -> str:
     return (P3D_EXPORT_SCRIPT
             .replace("__MODEL_PATH__", json.dumps(str(model.resolve())))
             .replace("__OUTPUT_PATH__", json.dumps(str(output.resolve())))
@@ -456,6 +467,7 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
             .replace("__GENERATE_FIRE_GEOMETRY__", repr(bool(generate_fire_geometry)))
             .replace("__MEMORY_POINTS__", json.dumps(memory_points or {}))
             .replace("__REFERENCE_TEMPLATE__", json.dumps(reference_template))
+            .replace("__REFERENCE_SCALING_MODE__", json.dumps(reference_scaling_mode))
             .replace("__BASIS_MATRIX__", json.dumps(basis))
             .replace("__FORWARD_AXIS__", json.dumps(forward_axis))
             .replace("__UP_AXIS__", json.dumps(up_axis)))
@@ -469,7 +481,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
                       geometry_total_mass: float = 1.0,
                       generate_fire_geometry: bool = False,
                       memory_points: dict | None = None,
-                      reference_template: dict | None = None) -> dict:
+                      reference_template: dict | None = None,
+                      reference_scaling_mode: str = "uniform") -> dict:
     blender, model, output, addon = (
         Path(blender_executable), Path(model_path), Path(output_p3d), Path(addon_zip)
     )
@@ -485,6 +498,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
         )
     if not math.isfinite(float(scale)) or scale <= 0:
         raise ValueError("Scale must be a finite positive number.")
+    if reference_scaling_mode not in {"uniform", "exact_xyz"}:
+        raise ValueError("Reference scaling mode must be 'uniform' or 'exact_xyz'.")
     if not math.isfinite(float(geometry_total_mass)) or geometry_total_mass <= 0:
         raise ValueError("Geometry LOD total mass must be a finite positive number.")
     if geometry_total_mass < 0.001:
@@ -537,7 +552,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
         script.write_text(
             _make_script(model, output, addon, basis, scale, forward_axis, up_axis,
                          tuple(ratios), geometry_total_mass,
-                         generate_fire_geometry, normalized_memory_points, reference_template),
+                         generate_fire_geometry, normalized_memory_points, reference_template,
+                         reference_scaling_mode),
             encoding="utf-8",
         )
         command = [
