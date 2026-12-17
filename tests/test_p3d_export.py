@@ -35,7 +35,7 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert "visual_lod_ratios = [0.5, 0.25]" in script
     assert "lod_props.resolution = int(round(visual_lod_resolutions[lod_index]))" in script
     assert 'props.lod = str(lod_type)' in script
-    assert 'geometry_props.resolution = 0' in script
+    assert 'props.resolution = int(resolution)' in script
     assert '"%s%02d" % (component_prefix, index)' in script
     assert 'bpy.ops.mesh.separate(type="LOOSE")' in script
     assert 'layers.float.new("a3ob_mass")' in script
