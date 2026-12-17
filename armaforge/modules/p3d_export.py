@@ -461,9 +461,12 @@ try:
         (vertex[imported_mass_layer] for vertex in mass_check.verts),
         default=0.0,
     )
-    if imported_min_mass < 0.001:
-        raise RuntimeError("Re-imported Geometry LOD contains unweighted vertices.")
     imported_total_mass = sum(vertex[imported_mass_layer] for vertex in mass_check.verts)
+    if "6" in reference_copy_lods:
+        if imported_total_mass <= 0:
+            raise RuntimeError("Copied reference Geometry LOD has no positive total mass.")
+    elif imported_min_mass < 0.001:
+        raise RuntimeError("Re-imported generated Geometry LOD contains unweighted vertices.")
 finally:
     mass_check.free()
 
@@ -685,7 +688,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
         raise RuntimeError("P3D export did not retain the Geometry LOD.")
     if (str(geometry_validation.get("component_selection", "")).lower() != "component01"
             or geometry_validation.get("mass_layer") != "a3ob_mass"
-            or geometry_validation.get("minimum_vertex_mass", 0) < 0.001
+            or ("6" in reference_copy_lods and geometry_validation.get("total_mass_kg", 0) <= 0)
+            or ("6" not in reference_copy_lods and geometry_validation.get("minimum_vertex_mass", 0) < 0.001)
             or ("6" not in reference_copy_lods and abs(geometry_validation.get("total_mass_kg", 0) - geometry_total_mass) > max(0.001, geometry_total_mass * 0.02))):
         raise RuntimeError("P3D Geometry LOD failed component or vertex-mass round-trip validation.")
     if metadata.get("has_fire_geometry_lod") is not bool(generate_fire_geometry or "15" in reference_copy_lods):
