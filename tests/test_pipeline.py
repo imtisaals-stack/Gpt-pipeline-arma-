@@ -33,9 +33,10 @@ def test_pipeline_runs_all_stages_and_writes_report(tmp_path, monkeypatch):
     saved = json.loads((output / "pipeline_report.json").read_text(encoding="utf-8"))
     assert report["status"] == "completed_with_limitations"
     assert saved["status"] == "completed_with_limitations"
-    assert set(report["stages"]) == {"blender", "segmentation", "p3d_export", "arma_export", "textures"}
+    assert set(report["stages"]) == {"blender", "segmentation", "p3d_export", "arma_export", "textures", "package"}
     assert report["stages"]["p3d_export"]["status"] == "skipped"
     assert report["stages"]["textures"]["status"] == "skipped"
+    assert report["stages"]["package"]["status"] == "skipped"
 
 
 def test_pipeline_records_failure_without_masking_original_error(tmp_path, monkeypatch):
