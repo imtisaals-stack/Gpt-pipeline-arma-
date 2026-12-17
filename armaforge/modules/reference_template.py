@@ -28,7 +28,7 @@ if 'FINISHED' not in result:
 
 lods = []
 all_points = []
-visual_points = []
+visual_points = []\nvisual_origin = None
 for obj in bpy.context.scene.objects:
     if obj.type != "MESH" or not obj.a3ob_properties_object.is_a3_lod:
         continue
@@ -72,7 +72,7 @@ with open(__OUTPUT_JSON__, "w", encoding="utf-8") as handle:
         "dimensions": dimensions,
         "bounds_min": bounds_min,
         "bounds_max": bounds_max,
-        "bounds_center": center,
+        "bounds_center": center,\n        "origin": visual_origin if visual_origin is not None else [0.0, 0.0, 0.0],
         "lod_count": len(lods),
         "lods": sorted(lods, key=lambda item: (item["lod"], item["resolution"])),
         "blender_version": bpy.app.version_string,
