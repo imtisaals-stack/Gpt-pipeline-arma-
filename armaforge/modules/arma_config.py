@@ -187,7 +187,7 @@ def export_arma_config(output_dir: str | Path, model_name: str,
         + f"        isDiscrete = 1;\n        skeletonInherit = \"\";\n        skeletonBones[] = {{{bones_text}}};\n    }};\n}};\n\n"
         + f"class CfgModels\n{{\n    class Default\n    {{\n        sectionsInherit = \"\";\n"
         + f"        sections[] = {{{sections_text}}};\n        skeletonName = {_q(skeleton if bones else '')};\n    }};\n"
-        + f"    class {class_name}: Default\n    {{{animations_text}\n    }};\n}};\n",
+        + f"    class {model_cfg_class}: Default\n    {{{animations_text}\n    }};\n}};\n",
         encoding="utf-8")
 
     rvmat_textures = opts.get("rvmat_textures", {})
