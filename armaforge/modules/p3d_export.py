@@ -23,6 +23,7 @@ visual_lod_ratios = __VISUAL_LOD_RATIOS__
 geometry_total_mass = __GEOMETRY_TOTAL_MASS__
 generate_fire_geometry = __GENERATE_FIRE_GEOMETRY__
 memory_points = __MEMORY_POINTS__
+reference_template = __REFERENCE_TEMPLATE__
 basis = Matrix(__BASIS_MATRIX__).transposed()
 
 install_result = bpy.ops.preferences.addon_install(filepath=addon_zip, overwrite=True)
@@ -76,6 +77,39 @@ bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 for vertex in active.data.vertices:
     vertex.co = (basis @ vertex.co) * scale_factor
 active.data.update()
+
+# Uniformly fit the source model to the reference's largest dimension and
+# align bounding-box centres. This preserves proportions rather than distorting axes.
+reference_alignment = None
+reference_scale = 1.0
+reference_translation = Vector((0.0, 0.0, 0.0))
+if reference_template is not None:
+    target_dimensions = Vector(reference_template["dimensions"])
+    target_center = Vector(reference_template["bounds_center"])
+    source_points = [vertex.co.copy() for vertex in active.data.vertices]
+    source_min = Vector([min(point[i] for point in source_points) for i in range(3)])
+    source_max = Vector([max(point[i] for point in source_points) for i in range(3)])
+    source_dimensions = source_max - source_min
+    source_largest = max(source_dimensions)
+    target_largest = max(target_dimensions)
+    if source_largest <= 1e-9 or target_largest <= 1e-9:
+        raise RuntimeError("Cannot match reference dimensions: source or reference has zero extent.")
+    reference_scale = target_largest / source_largest
+    source_center = (source_min + source_max) * 0.5
+    reference_translation = target_center - source_center * reference_scale
+    for vertex in active.data.vertices:
+        vertex.co = vertex.co * reference_scale + reference_translation
+    active.data.update()
+    reference_alignment = {
+        "method": "uniform fit by largest bounding-box dimension; proportions preserved",
+        "reference_dimensions": list(reference_template["dimensions"]),
+        "source_dimensions_before_match": [float(value) for value in source_dimensions],
+        "matched_source_dimensions": [float(value * reference_scale) for value in source_dimensions],
+        "reference_bounds_center": list(reference_template["bounds_center"]),
+        "uniform_scale_multiplier": float(reference_scale),
+        "translation": [float(value) for value in reference_translation],
+        "dimension_match_note": "Largest dimension matches exactly; other axes differ if model proportions differ.",
+    }
 
 lod_props = active.a3ob_properties_object
 lod_props.is_a3_lod = True
@@ -196,7 +230,9 @@ if memory_points:
         indices = []
         for point in point_list:
             indices.append(len(memory_vertices))
-            memory_coordinate = (basis @ Vector(point)) * scale_factor\n            if reference_template is not None:\n                memory_coordinate = memory_coordinate * reference_scale + reference_translation\n            memory_vertices.append(memory_coordinate)
+            memory_coordinate = (basis @ Vector(point)) * scale_factor
+            if reference_template is not None:
+                memory_coordinate = memory_coordinate * reference_scale + reference_translation\n            memory_vertices.append(memory_coordinate)
         memory_groups.append((point_name, indices))
 
     memory_mesh = bpy.data.meshes.new("MemoryLODMesh")
