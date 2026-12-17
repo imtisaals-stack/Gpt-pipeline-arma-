@@ -466,7 +466,7 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
             .replace("__GEOMETRY_TOTAL_MASS__", repr(float(geometry_total_mass)))
             .replace("__GENERATE_FIRE_GEOMETRY__", repr(bool(generate_fire_geometry)))
             .replace("__MEMORY_POINTS__", json.dumps(memory_points or {}))
-            .replace("__REFERENCE_TEMPLATE__", json.dumps(reference_template))
+            .replace("__REFERENCE_TEMPLATE__", "None" if reference_template is None else json.dumps(reference_template))
             .replace("__REFERENCE_SCALING_MODE__", json.dumps(reference_scaling_mode))
             .replace("__BASIS_MATRIX__", json.dumps(basis))
             .replace("__FORWARD_AXIS__", json.dumps(forward_axis))
