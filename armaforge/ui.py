@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from armaforge.config import AXIS_OPTIONS, Settings
 from armaforge.pipeline import PipelineCancelled, run_pipeline
+from armaforge.modules.reference_preview import preview_reference_fit
 
 
 class Worker(QObject):
@@ -71,6 +72,28 @@ class Worker(QObject):
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
+class PreviewWorker(QObject):
+    succeeded = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, model: str, settings: Settings):
+        super().__init__()
+        self.model, self.settings = model, settings
+
+    def run(self):
+        try:
+            result = preview_reference_fit(
+                self.settings.blender_executable, self.model,
+                self.settings.reference_mlod_path, self.settings.p3d_addon_zip,
+                scale=float(self.settings.scale_factor),
+                forward_axis=self.settings.forward_axis,
+                up_axis=self.settings.up_axis,
+                scaling_mode=self.settings.reference_scaling_mode)
+            self.succeeded.emit(result)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -80,6 +103,8 @@ class MainWindow(QMainWindow):
         self.model_path = ""
         self.thread = None
         self.worker = None
+        self.preview_thread = None
+        self.preview_worker = None
 
         tabs = QTabWidget()
         tabs.addTab(self._workbench(), "Workbench")
@@ -112,9 +137,14 @@ class MainWindow(QMainWindow):
         actions = QHBoxLayout()
         self.run_button = QPushButton("Run pipeline")
         self.run_button.clicked.connect(self._run)
+        self.preview_button = QPushButton("Preview reference fit")
+        self.preview_button.clicked.connect(self._preview_reference)
+        self.preview_result_label = QLabel("Reference fit preview: not run")
+        layout.addWidget(self.preview_result_label)
         self.cancel_button = QPushButton("Cancel after current stage")
         self.cancel_button.setEnabled(False)
         self.cancel_button.clicked.connect(self._cancel)
+        actions.addWidget(self.preview_button)
         actions.addWidget(self.run_button)
         actions.addWidget(self.cancel_button)
         layout.addLayout(actions)
@@ -469,6 +499,49 @@ class MainWindow(QMainWindow):
         QMessageBox.information(self, "Settings saved", f"Saved: {path}")
         return True
 
+    def _preview_reference(self):
+        if not self.model_path:
+            QMessageBox.warning(self, "Missing input", "Choose an OBJ or FBX file before previewing.")
+            return
+        if not self._save_settings():
+            return
+        if not self.settings.blender_executable or not self.settings.p3d_addon_zip or not self.settings.reference_mlod_path:
+            QMessageBox.warning(self, "Reference preview unavailable", "Configure Blender, the Object Builder add-on ZIP, and a reference MLOD P3D under External Tools.")
+            return
+        self.preview_button.setEnabled(False)
+        self.run_button.setEnabled(False)
+        self.preview_result_label.setText("Inspecting source and reference models...")
+        self.preview_thread = QThread(self)
+        self.preview_worker = PreviewWorker(self.model_path, self.settings)
+        self.preview_worker.moveToThread(self.preview_thread)
+        self.preview_thread.started.connect(self.preview_worker.run)
+        self.preview_worker.succeeded.connect(self._preview_success)
+        self.preview_worker.failed.connect(self._preview_failure)
+        self.preview_worker.succeeded.connect(self.preview_thread.quit)
+        self.preview_worker.failed.connect(self.preview_thread.quit)
+        self.preview_thread.finished.connect(self._preview_cleanup)
+        self.preview_thread.start()
+
+    def _preview_success(self, result):
+        def dims(key):
+            return " × ".join(f"{value:.3f}" for value in result[key])
+        self.preview_result_label.setText(
+            f"Source: {dims('source_dimensions')} m  |  Reference: {dims('reference_dimensions')} m  |  Predicted: {dims('predicted_dimensions')} m  |  Scale XYZ: {dims('axis_scale_multipliers')}")
+        self.log_view.appendPlainText(result["dimension_note"])
+
+    def _preview_failure(self, message):
+        self.preview_result_label.setText("Reference fit preview failed.")
+        QMessageBox.warning(self, "Reference preview failed", message)
+
+    def _preview_cleanup(self):
+        self.preview_button.setEnabled(True)
+        self.run_button.setEnabled(True)
+        if self.preview_worker:
+            self.preview_worker.deleteLater()
+        if self.preview_thread:
+            self.preview_thread.deleteLater()
+        self.preview_worker = self.preview_thread = None
+
     def _run(self):
         if not self.model_path:
             QMessageBox.warning(self, "Missing input", "Choose an OBJ or FBX file.")
@@ -529,6 +602,9 @@ class MainWindow(QMainWindow):
         self.log_view.appendPlainText(message)
 
     def closeEvent(self, event):
+        if self.preview_thread and self.preview_thread.isRunning():
+            event.ignore()
+            return
         if self.thread and self.thread.isRunning():
             self._cancel()
             self.status_label.setText(
