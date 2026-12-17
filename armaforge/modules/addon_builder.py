@@ -73,6 +73,9 @@ def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
             shutil.copy2(path, source / name)
     default_model_path = chr(92) + normalized_prefix.replace("/", chr(92)) + chr(92) + "ArmaForge" + chr(92) + Path(model_p3d).name
     model_path = str((config_options or {}).get("model_path", default_model_path))
+    model_virtual = model_path.strip().replace(chr(92), "/").lstrip("/")
+    if not model_virtual.lower().startswith(normalized_prefix.lower() + "/"):
+        raise ValueError("model_path must begin with the configured PBO prefix.")
     relative = _addon_relative_path(model_path, normalized_prefix, "model_path")
     if relative is None or relative.suffix.lower() != ".p3d":
         raise ValueError("model_path must begin with the configured PBO prefix and identify a P3D inside the addon.")
