@@ -85,7 +85,7 @@ reference_scale = 1.0
 reference_translation = Vector((0.0, 0.0, 0.0))
 if reference_template is not None:
     target_dimensions = Vector(reference_template["dimensions"])
-    target_center = Vector(reference_template["bounds_center"])
+    target_origin = Vector(reference_template["origin"])
     source_points = [vertex.co.copy() for vertex in active.data.vertices]
     source_min = Vector([min(point[i] for point in source_points) for i in range(3)])
     source_max = Vector([max(point[i] for point in source_points) for i in range(3)])
@@ -105,7 +105,7 @@ if reference_template is not None:
         "reference_dimensions": list(reference_template["dimensions"]),
         "source_dimensions_before_match": [float(value) for value in source_dimensions],
         "matched_source_dimensions": [float(value * reference_scale) for value in source_dimensions],
-        "reference_bounds_center": list(reference_template["bounds_center"]),
+        "reference_bounds_center": list(reference_template["bounds_center"]),\n        "reference_origin": list(reference_template["origin"]),
         "uniform_scale_multiplier": float(reference_scale),
         "translation": [float(value) for value in reference_translation],
         "dimension_match_note": "Largest dimension matches exactly; other axes differ if model proportions differ.",
