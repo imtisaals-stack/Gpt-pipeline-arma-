@@ -467,7 +467,7 @@ class MainWindow(QMainWindow):
         if selected_reference_lods and not candidate.reference_mlod_path:
             QMessageBox.warning(self, "Reference LOD source missing", "Select a reference MLOD P3D before enabling selective LOD copying.")
             return False
-        if candidate.reference_copy_memory == "true" and candidate.memory_points_json != "{}":
+        if candidate.reference_copy_memory == "true" and bool(memory_points):
             QMessageBox.warning(self, "Conflicting Memory LOD inputs", "Choose either the copied reference Memory LOD or newly supplied Memory LOD points, not both.")
             return False
         if candidate.reference_mlod_path:
