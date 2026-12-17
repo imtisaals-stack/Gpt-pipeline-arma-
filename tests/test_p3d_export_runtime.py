@@ -52,23 +52,23 @@ def test_pipeline_exports_and_reimports_visual_lod_mlod(tmp_path):
 def test_disconnected_source_islands_become_separate_collision_components(tmp_path):
     fixture = tmp_path / "two_islands.obj"
     fixture.write_text(
-        "o two_islands\\n"
-        "v 0 0 0\\n"
-        "v 1 0 0\\n"
-        "v 0 1 0\\n"
-        "v 0 0 1\\n"
-        "v 3 0 0\\n"
-        "v 4 0 0\\n"
-        "v 3 1 0\\n"
-        "v 3 0 1\\n"
-        "f 1 3 2\\n"
-        "f 1 2 4\\n"
-        "f 2 3 4\\n"
-        "f 3 1 4\\n"
-        "f 5 7 6\\n"
-        "f 5 6 8\\n"
-        "f 6 7 8\\n"
-        "f 7 5 8\\n",
+        "o two_islands\n"
+        "v 0 0 0\n"
+        "v 1 0 0\n"
+        "v 0 1 0\n"
+        "v 0 0 1\n"
+        "v 3 0 0\n"
+        "v 4 0 0\n"
+        "v 3 1 0\n"
+        "v 3 0 1\n"
+        "f 1 3 2\n"
+        "f 1 2 4\n"
+        "f 2 3 4\n"
+        "f 3 1 4\n"
+        "f 5 7 6\n"
+        "f 5 6 8\n"
+        "f 6 7 8\n"
+        "f 7 5 8\n",
         encoding="utf-8",
     )
     result = export_visual_lod(
@@ -137,5 +137,5 @@ def test_generated_fire_geometry_can_coexist_with_copied_reference_geometry(tmp_
     assert result["metadata"]["has_geometry_lod"] is True
     assert result["metadata"]["generated_geometry_lod"] is None
     assert result["metadata"]["has_fire_geometry_lod"] is True
-    assert result["metadata"]["generated_fire_geometry_lod"]["method"] == "single convex-hull hitbox proxy"
+    assert result["metadata"]["generated_fire_geometry_lod"]["method"] == "convex hull per disconnected source mesh island"
     assert result["metadata"]["round_trip_validated"] is True
