@@ -19,11 +19,15 @@ def convert_texture_directory(executable: str | Path, input_directory: str | Pat
         raise ValueError("Texture conversion timeout must be positive.")
     output.mkdir(parents=True, exist_ok=True)
     iterator = source.rglob("*") if recursive else source.iterdir()
-    files = sorted(p for p in iterator if p.is_file() and p.suffix.lower() in {".paa", ".png"})
+    output_resolved = output.resolve()
+    files = sorted(p for p in iterator if p.is_file() and p.suffix.lower() in {".paa", ".png"}
+                   and output_resolved not in p.resolve().parents)
     converted, failures = [], []
     for index, item in enumerate(files, start=1):
         extension = ".png" if item.suffix.lower() == ".paa" else ".paa"
-        destination = output / (item.stem + extension)
+        relative_parent = item.parent.relative_to(source) if recursive else Path()
+        destination = output / relative_parent / (item.stem + extension)
+        destination.parent.mkdir(parents=True, exist_ok=True)
         command = [str(tool), "--convert", "--input", str(item),
                    "--output", str(destination), "--format", "Auto"]
         if log:
