@@ -482,6 +482,11 @@ class MainWindow(QMainWindow):
             except (OSError, ValueError):
                 QMessageBox.warning(self, "Invalid reference MLOD", "The selected P3D is not an editable MLOD file. ODOL references are not supported.")
                 return False
+        normalized_prefix = candidate.addon_prefix.replace(chr(92), "/").strip("/")
+        if (not normalized_prefix or any(part in {"", ".", ".."} for part in normalized_prefix.split("/"))
+                or ":" in normalized_prefix or any(ch in candidate.addon_prefix for ch in ('"', chr(10), chr(13)))):
+            QMessageBox.warning(self, "Invalid PBO prefix", "Enter a safe relative virtual addon prefix, such as armaforge/addon.")
+            return False
         if candidate.pbo_build_enabled == "true":
             builder = Path(candidate.addon_builder_executable)
             if not builder.is_file() or builder.suffix.lower() != ".exe":
