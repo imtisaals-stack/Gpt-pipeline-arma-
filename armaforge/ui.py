@@ -526,7 +526,7 @@ class MainWindow(QMainWindow):
         def dims(key):
             return " × ".join(f"{value:.3f}" for value in result[key])
         self.preview_result_label.setText(
-            f"Source: {dims('source_dimensions')} m  |  Reference: {dims('reference_dimensions')} m  |  Predicted: {dims('predicted_dimensions')} m  |  Scale XYZ: {dims('axis_scale_multipliers')}")
+            f"Source: {dims('source_dimensions')} units  |  Reference: {dims('reference_dimensions')} units  |  Predicted: {dims('predicted_dimensions')} m  |  Scale XYZ: {dims('axis_scale_multipliers')}")
         self.log_view.appendPlainText(result["dimension_note"])
 
     def _preview_failure(self, message):
