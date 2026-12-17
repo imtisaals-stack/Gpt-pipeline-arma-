@@ -251,6 +251,18 @@ class MainWindow(QMainWindow):
                 "Forward and up axes must use different base axes."
             )
             return False
+        if candidate.reference_mlod_path:
+            reference_path = Path(candidate.reference_mlod_path)
+            if not reference_path.is_file() or reference_path.suffix.lower() != ".p3d":
+                QMessageBox.warning(self, "Invalid reference MLOD", "Select an existing .p3d file, or leave the reference field blank.")
+                return False
+            try:
+                with reference_path.open("rb") as handle:
+                    if handle.read(4) != b"MLOD":
+                        raise ValueError("not MLOD")
+            except (OSError, ValueError):
+                QMessageBox.warning(self, "Invalid reference MLOD", "The selected P3D is not an editable MLOD file. ODOL references are not supported.")
+                return False
         if candidate.p3d_addon_zip:
             addon_path = Path(candidate.p3d_addon_zip)
             if not addon_path.is_file() or addon_path.suffix.lower() != ".zip":
