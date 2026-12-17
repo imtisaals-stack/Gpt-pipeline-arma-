@@ -76,9 +76,10 @@ def build_pbo(addon_builder_executable: str | Path, source_directory: str | Path
         raise FileNotFoundError(f"AddonBuilder.exe not found: {builder}")
     if not source.is_dir() or not (source / "config.cpp").is_file():
         raise ValueError("Addon source directory must exist and contain config.cpp.")
-    if not addon_prefix.strip() or any(ch in addon_prefix for ch in ('"', "\n", "\r")):
-        raise ValueError("Addon prefix must be a non-empty relative virtual path.")
-    if not isinstance(pack_only, bool):
+    normalized_prefix = addon_prefix.replace(chr(92), "/").strip("/")
+    if (not normalized_prefix or any(part in {"", ".", ".."} for part in normalized_prefix.split("/"))
+            or ":" in normalized_prefix or any(ch in addon_prefix for ch in ('"', chr(10), chr(13))):
+        raise ValueError("Addon prefix must be a non-empty relative virtual path without traversal or drive names.")
         raise ValueError("pack_only must be a boolean.")
     output.mkdir(parents=True, exist_ok=True)
     include_file = source.parent / "AddonBuilder_Includes.txt"
