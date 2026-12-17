@@ -35,6 +35,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  generate_fire_geometry: bool = False,
                  memory_points: dict | None = None,
                  reference_mlod_path: str | Path | None = None,
+                 reference_scaling_mode: str = "uniform",
                  log: Callable[[str], None] | None = None,
                  progress: Callable[[int], None] | None = None,
                  cancel_check: Callable[[], bool] | None = None) -> dict:
@@ -116,7 +117,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                 geometry_total_mass=geometry_total_mass,
                 generate_fire_geometry=generate_fire_geometry,
                 memory_points=memory_points,
-                reference_template=reference_template)
+                reference_template=reference_template,
+                reference_scaling_mode=reference_scaling_mode)
         elif reference_mlod_path:
             raise ValueError("A reference MLOD was selected, but the Arma 3 Object Builder add-on ZIP is not configured.")
         else:
