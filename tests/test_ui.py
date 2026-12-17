@@ -59,6 +59,10 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     assert saved["settings"].scale_factor == "0.01"
     assert saved["settings"].p3d_addon_zip == str(tmp_path / "Arma3ObjectBuilder.zip")
     assert saved["settings"].reference_mlod_path == str(reference_path)
+    assert saved["settings"].reference_scaling_mode == "uniform"
+    window.reference_scaling_combo.setCurrentIndex(window.reference_scaling_combo.findData("exact_xyz"))
+    assert window._save_settings() is True
+    assert saved["settings"].reference_scaling_mode == "exact_xyz"
     window.close()
 
 
