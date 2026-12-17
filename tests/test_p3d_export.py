@@ -171,3 +171,12 @@ def test_export_visual_lod_rejects_non_ascii_memory_selection(tmp_path):
             blender, model, tmp_path / "weapon.p3d", addon,
             memory_points={"müzle": [0, 0, 0]},
         )
+
+
+def test_export_visual_lod_rejects_unknown_reference_scaling_mode(tmp_path):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="Reference scaling mode"):
+        export_visual_lod(
+            blender, model, tmp_path / "weapon.p3d", addon,
+            reference_scaling_mode="stretch-whatever",
+        )
