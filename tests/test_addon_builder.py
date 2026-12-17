@@ -48,3 +48,65 @@ def test_build_pbo_constructs_command_and_checks_output(tmp_path, monkeypatch):
     assert result["status"] == "built"
     assert result["pbo_path"].endswith("addon.pbo")
     assert result["binarization_status"] == "skipped"
+
+
+def test_prepare_addon_source_stages_custom_rvmat_and_checks_local_references(tmp_path):
+    output = tmp_path / "output"
+    output.mkdir()
+    (output / "config.cpp").write_text("class CfgPatches {};", encoding="utf-8")
+    p3d = output / "sample.p3d"
+    p3d.write_bytes(b"MLODtest")
+    texture_root = tmp_path / "texture_input"
+    texture_root.mkdir()
+    (texture_root / "body_co.paa").write_bytes(b"PAA")
+    custom_rvmat = tmp_path / "body.rvmat"
+    custom_rvmat.write_text('PixelShaderID = "Super";', encoding="utf-8")
+    options = {
+        "model_path": "\\custom\\addon\\ArmaForge\\sample.p3d",
+        "hidden_selections": ["body"],
+        "hidden_textures": ["\\custom\\addon\\ArmaForge\\textures\\body_co.paa"],
+        "hidden_selections_materials": ["\\custom\\addon\\materials\\body.rvmat"],
+        "rvmat_files": {"materials/body.rvmat": str(custom_rvmat)},
+        "p3d_materials": {
+            "Body": {
+                "texture": "\\custom\\addon\\ArmaForge\\textures\\body_co.paa",
+                "rvmat": "\\custom\\addon\\materials\\body.rvmat",
+            }
+        },
+        "rvmat_textures": {"stage1": "\\custom\\addon\\ArmaForge\\textures\\body_co.paa"},
+    }
+    source = prepare_addon_source(
+        output, p3d, options, texture_root, "custom/addon",
+    )
+    assert (source / "materials" / "body.rvmat").is_file()
+    assert (source / "ArmaForge" / "textures" / "body_co.paa").is_file()
+
+
+def test_prepare_addon_source_rejects_missing_custom_rvmat_reference(tmp_path):
+    output = tmp_path / "output"
+    output.mkdir()
+    (output / "config.cpp").write_text("class CfgPatches {};", encoding="utf-8")
+    p3d = output / "sample.p3d"
+    p3d.write_bytes(b"MLODtest")
+    options = {
+        "hidden_selections": ["body"],
+        "hidden_selections_materials": ["materials/missing.rvmat"],
+    }
+    import pytest
+    with pytest.raises(FileNotFoundError, match="not staged"):
+        prepare_addon_source(output, p3d, options)
+
+
+def test_prepare_addon_source_rejects_traversal_prefix_before_deleting_files(tmp_path):
+    output = tmp_path / "output"
+    output.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "keep.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+    p3d = output / "sample.p3d"
+    p3d.write_bytes(b"MLODtest")
+    import pytest
+    with pytest.raises(ValueError, match="safe relative virtual path"):
+        prepare_addon_source(output, p3d, addon_prefix="../outside")
+    assert sentinel.read_text(encoding="utf-8") == "keep"
