@@ -13,7 +13,8 @@ def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
                          texture_input_directory: str | Path | None = None,
                          addon_prefix: str = "armaforge/addon") -> Path:
     output = Path(output_directory)
-    source = output / "addon_source"
+    addon_name = str(addon_prefix).replace(chr(92), "/").strip("/").split("/")[-1] or "addon"
+    source = output / addon_name
     if source.exists():
         shutil.rmtree(source)
     source.mkdir(parents=True)
