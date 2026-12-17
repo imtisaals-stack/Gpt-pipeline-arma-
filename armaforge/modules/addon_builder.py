@@ -56,7 +56,7 @@ def prepare_addon_source(output_directory: str | Path, model_p3d: str | Path,
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(item, destination)
 
-    (source / "$PBOPREFIX$").write_text("armaforge\\addon\n", encoding="utf-8")
+    (source / "$PBOPREFIX$").write_text(addon_prefix.replace("/", chr(92)) + chr(10), encoding="utf-8")
     (output / "AddonBuilder_Includes.txt").write_text(_INCLUDE_PATTERNS, encoding="utf-8")
     return source
 
