@@ -28,6 +28,7 @@ class Settings:
     p3d_addon_zip: str = ""
     geometry_mass_kg: str = "1.0"
     fire_geometry_enabled: str = "false"
+    shadow_volume_enabled: str = "false"
     memory_points_json: str = "{}"
     reference_mlod_path: str = ""
     reference_scaling_mode: str = "uniform"
@@ -39,6 +40,7 @@ class Settings:
     reference_copy_paths: str = "false"
     reference_copy_hitpoints: str = "false"
     reference_copy_view_geometry: str = "false"
+    reference_copy_shadow_volume: str = "false"
     arma_config_json: str = '{"asset_type":"generic"}'
     paa_converter_executable: str = ""
     texture_input_directory: str = ""
@@ -65,7 +67,7 @@ class Settings:
             values = {key: data.get(key, value) for key, value in defaults.items()}
             if not all(isinstance(value, str) for value in values.values()):
                 return cls()
-            if values["fire_geometry_enabled"] not in {"true", "false"}:
+            if values["fire_geometry_enabled"] not in {"true", "false"} or values["shadow_volume_enabled"] not in {"true", "false"}:
                 return cls()
             if values["texture_conversion_enabled"] not in {"true", "false"} or values["texture_conversion_recursive"] not in {"true", "false"}:
                 return cls()
@@ -73,7 +75,7 @@ class Settings:
                 return cls()
             if values["reference_scaling_mode"] not in {"uniform", "exact_xyz"}:
                 return cls()
-            reference_copy_keys = ("reference_copy_geometry", "reference_copy_fire_geometry", "reference_copy_memory", "reference_copy_land_contact", "reference_copy_roadway", "reference_copy_paths", "reference_copy_hitpoints", "reference_copy_view_geometry")
+            reference_copy_keys = ("reference_copy_geometry", "reference_copy_fire_geometry", "reference_copy_memory", "reference_copy_land_contact", "reference_copy_roadway", "reference_copy_paths", "reference_copy_hitpoints", "reference_copy_view_geometry", "reference_copy_shadow_volume")
             if any(values[key] not in {"true", "false"} for key in reference_copy_keys):
                 return cls()
             try:
