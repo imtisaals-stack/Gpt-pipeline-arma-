@@ -76,7 +76,7 @@ GitHub Actions also builds and smoke-tests the Windows EXE. It attempts to publi
 
 
 ## Arma addon configuration generator
-The pipeline generates editable `config.cpp`, `model.cfg`, an RVMAT, and `memory_points.json`. Configure the JSON editor under **External Tools → Arma addon config / model.cfg options**. Supported asset types are `generic`, `static_object`, `vehicle_component`, `weapon`, and `magazine`. The JSON can set `class_name`, `parent_class`, `display_name`, `model_path`, `addon_prefix` (default `armaforge/addon`), `required_addons`, hidden selections/textures, skeleton name/bones, model sections, animation source classes and animation definitions. Animation entries support `rotation`, `translation`, and `hide`; selection, source, axis, limits and endpoints must match the actual P3D and game animation sources.
+The pipeline generates editable `config.cpp`, `model.cfg`, an RVMAT, and `memory_points.json`. Configure the JSON editor under **External Tools → Arma addon config / model.cfg options**. Supported asset types are `generic`, `static_object`, `vehicle_component`, `weapon`, and `magazine`. The JSON can set `class_name`, `parent_class`, `display_name`, `model_path`, `addon_prefix` (default `armaforge/addon`), `required_addons`, hidden selections/textures/materials (`hiddenSelectionsMaterials[]`), skeleton name/bones, model sections, animation source classes and animation definitions. Animation entries support `rotation`, `translation`, and `hide`; selection, source, axis, limits and endpoints must match the actual P3D and game animation sources.
 
 Example weapon configuration:
 ```json
