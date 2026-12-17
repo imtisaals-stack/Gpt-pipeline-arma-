@@ -59,7 +59,12 @@ def export_arma_config(output_dir: str | Path, model_name: str,
     class_name = _id(opts.get("class_name", default_class), "class_name")
     parent = _id(opts.get("parent_class", default_parent), "parent_class")
     display = str(opts.get("display_name", model_name)).strip()
-    model = str(opts.get("model_path", f"\\ArmaForge\\{class_name}.p3d")).strip()
+    addon_prefix = str(opts.get("addon_prefix", "armaforge/addon")).replace(chr(92), "/").strip("/")
+    if (not addon_prefix or any(part in {"", ".", ".."} for part in addon_prefix.split("/"))
+            or ":" in addon_prefix or any(ch in addon_prefix for ch in ('"', chr(10), chr(13)))):
+        raise ValueError("addon_prefix must be a safe relative virtual path.")
+    virtual_prefix = addon_prefix.replace("/", chr(92))
+    model = str(opts.get("model_path", chr(92) + virtual_prefix + chr(92) + "ArmaForge" + chr(92) + class_name + ".p3d")).strip()
     if not display or not model or '"' in model or "\n" in model:
         raise ValueError("display_name and model_path must be non-empty; model_path cannot contain quotes or newlines.")
     model_file_stem = model.replace(chr(92), "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
