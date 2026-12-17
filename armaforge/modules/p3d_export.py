@@ -255,7 +255,7 @@ if memory_points:
             indices.append(len(memory_vertices))
             memory_coordinate = (basis @ Vector(point)) * scale_factor
             if reference_template is not None:
-                memory_coordinate = memory_coordinate * reference_scale + reference_translation
+                memory_coordinate = Vector(tuple(memory_coordinate[i] * reference_axis_scales[i] for i in range(3))) + reference_translation
             memory_vertices.append(memory_coordinate)
         memory_groups.append((point_name, indices))
 
