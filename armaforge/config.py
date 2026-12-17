@@ -32,6 +32,10 @@ class Settings:
     reference_mlod_path: str = ""
     reference_scaling_mode: str = "uniform"
     arma_config_json: str = '{"asset_type":"generic"}'
+    paa_converter_executable: str = ""
+    texture_input_directory: str = ""
+    texture_conversion_enabled: str = "false"
+    texture_conversion_recursive: str = "false"
 
     @classmethod
     def load(cls) -> "Settings":
@@ -47,6 +51,8 @@ class Settings:
             if not all(isinstance(value, str) for value in values.values()):
                 return cls()
             if values["fire_geometry_enabled"] not in {"true", "false"}:
+                return cls()
+            if values["texture_conversion_enabled"] not in {"true", "false"} or values["texture_conversion_recursive"] not in {"true", "false"}:
                 return cls()
             if values["reference_scaling_mode"] not in {"uniform", "exact_xyz"}:
                 return cls()
