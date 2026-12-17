@@ -458,7 +458,7 @@ metadata = {
         "mass_layer": "a3ob_mass",
         "minimum_vertex_mass": imported_min_mass,
         "total_mass_kg": imported_total_mass,
-        "requested_total_mass_kg": geometry_total_mass,
+        "requested_total_mass_kg": geometry_total_mass if "6" not in reference_copy_lods else imported_total_mass,
     },
     "lod_resolutions": sorted(
         [int(obj.a3ob_properties_object.resolution) for obj in imported_lods]
@@ -617,7 +617,7 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
             _make_script(model, output, addon, basis, scale, forward_axis, up_axis,
                          tuple(ratios), geometry_total_mass,
                          generate_fire_geometry, normalized_memory_points, reference_template,
-                         reference_scaling_mode),
+                         reference_scaling_mode, reference_copy_lods),
             encoding="utf-8",
         )
         command = [
@@ -663,11 +663,11 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
     if (str(geometry_validation.get("component_selection", "")).lower() != "component01"
             or geometry_validation.get("mass_layer") != "a3ob_mass"
             or geometry_validation.get("minimum_vertex_mass", 0) < 0.001
-            or abs(geometry_validation.get("total_mass_kg", 0) - geometry_total_mass) > max(0.001, geometry_total_mass * 0.02)):
+            or ("6" not in reference_copy_lods and abs(geometry_validation.get("total_mass_kg", 0) - geometry_total_mass) > max(0.001, geometry_total_mass * 0.02))):
         raise RuntimeError("P3D Geometry LOD failed component or vertex-mass round-trip validation.")
-    if metadata.get("has_fire_geometry_lod") is not bool(generate_fire_geometry):
+    if metadata.get("has_fire_geometry_lod") is not bool(generate_fire_geometry or "15" in reference_copy_lods):
         raise RuntimeError("Fire Geometry LOD presence does not match the requested setting.")
-    if metadata.get("has_memory_lod") is not bool(bool(normalized_memory_points)):
+    if metadata.get("has_memory_lod") is not bool(bool(normalized_memory_points) or "9" in reference_copy_lods):
         raise RuntimeError("Memory LOD presence does not match the supplied memory points.")
     return {
         "status": "exported",
