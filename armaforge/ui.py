@@ -487,7 +487,12 @@ class MainWindow(QMainWindow):
             if not builder.is_file() or builder.suffix.lower() != ".exe":
                 QMessageBox.warning(self, "Invalid Addon Builder", "Select an existing AddonBuilder.exe, or disable PBO building.")
                 return False
-            if not candidate.addon_prefix or any(ch in candidate.addon_prefix for ch in ('"', chr(10), chr(13))):
+            if not candidate.p3d_addon_zip:
+                QMessageBox.warning(self, "P3D exporter required", "Configure the Arma 3 Object Builder add-on ZIP before enabling PBO building.")
+                return False
+            normalized_prefix = candidate.addon_prefix.replace(chr(92), "/").strip("/")
+            if (not normalized_prefix or any(part in {"", ".", ".."} for part in normalized_prefix.split("/"))
+                    or ":" in normalized_prefix or any(ch in candidate.addon_prefix for ch in ('"', chr(10), chr(13))):
                 QMessageBox.warning(self, "Invalid PBO prefix", "Enter a non-empty virtual addon prefix without quotes or newlines.")
                 return False
             if candidate.addon_project_root and not Path(candidate.addon_project_root).is_dir():
