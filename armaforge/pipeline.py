@@ -5,10 +5,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from armaforge.modules.arma_export import export_arma_starters
+from armaforge.modules.arma_config import export_arma_config
+from armaforge.modules.addon_builder import build_pbo, prepare_addon_source
 from armaforge.modules.blender_stage import extract_mesh
 from armaforge.modules.p3d_export import export_visual_lod
+from armaforge.modules.reference_template import inspect_reference_mlod
 from armaforge.modules.segmentation import build_coordinate_frame, run_segmentation
+from armaforge.modules.texture_conversion import convert_texture_directory
 
 
 class PipelineCancelled(Exception):
@@ -32,21 +35,37 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  p3d_addon_zip: str | Path | None = None,
                  geometry_total_mass: float = 1.0,
                  generate_fire_geometry: bool = False,
+                 generate_shadow_volume: bool = False,
                  memory_points: dict | None = None,
+                 reference_mlod_path: str | Path | None = None,
+                 reference_scaling_mode: str = "uniform",
+                 reference_copy_lods: tuple[str, ...] = (),
+                 arma_config_options: dict | None = None,
+                 paa_converter_executable: str | Path | None = None,
+                 texture_input_directory: str | Path | None = None,
+                 texture_conversion_enabled: bool = False,
+                 texture_conversion_recursive: bool = False,
+                 pbo_build_enabled: bool = False,
+                 addon_builder_executable: str | Path | None = None,
+                 addon_prefix: str = "armaforge/addon",
+                 addon_project_root: str | Path | None = None,
+                 binarize_executable: str | Path | None = None,
+                 addon_signing_key: str | Path | None = None,
+                 addon_pack_only: bool = False,
                  log: Callable[[str], None] | None = None,
                  progress: Callable[[int], None] | None = None,
                  cancel_check: Callable[[], bool] | None = None) -> dict:
     model, output = Path(model_path), Path(output_directory)
     coordinate_basis = build_coordinate_frame(forward_axis, up_axis)
+    if reference_copy_lods and not reference_mlod_path:
+        raise ValueError("Selective reference LOD copying requires a reference MLOD P3D path.")
     output.mkdir(parents=True, exist_ok=True)
     report_path = output / "pipeline_report.json"
     limitations = [
-        "Fire Geometry is optional and currently generated as a single convex-hull proxy; refine it for accurate hit detection",
+        "Fire Geometry is optional and generated per disconnected mesh island; connected concavities still need manual hitbox refinement",
+        "Shadow Volume is optional and generated as an inset convex hull; verify silhouette and LOD linkage in Object Builder and in-game",
         "Memory LOD is optional and requires user-supplied named point coordinates",
         "Geometry LOD uses an automatically generated convex-hull collision proxy and requires in-game fit review",
-        "No ODOL binarization",
-        "No PBO packaging",
-        "No PAA texture conversion",
         "Generated lower-resolution Visual LODs use Decimate and require manual topology review",
         "Heuristic region labels are not semantic weapon-part recognition",
     ]
@@ -62,6 +81,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
             "basis_matrix": coordinate_basis.tolist(),
         },
         "limitations": limitations,
+        "reference_lod_copy_selection": list(reference_copy_lods),
     }
 
     def emit(message: str):
@@ -81,43 +101,103 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
     try:
         set_progress(0)
         check_cancelled()
-        emit("1/4: Blender import and mesh extraction")
+        emit("1/6: Blender import and mesh extraction")
         report["stages"]["blender"] = extract_mesh(
             blender_executable, model, output / "mesh_data.npz", scale=scale)
-        set_progress(25)
+        set_progress(20)
         check_cancelled()
 
-        emit("2/4: Coordinate-aware point segmentation")
+        emit("2/6: Coordinate-aware point segmentation")
         segmented = run_segmentation(
             output / "mesh_data.npz", output, checkpoint,
             forward_axis=forward_axis, up_axis=up_axis)
         report["stages"]["segmentation"] = {
             key: value for key, value in segmented.items() if key != "memory_points"}
-        set_progress(50)
+        set_progress(40)
         check_cancelled()
 
+        config_options_for_export = dict(arma_config_options or {})
+        config_options_for_export["addon_prefix"] = addon_prefix
+
         if p3d_addon_zip:
-            emit("3/4: Editable MLOD Visual and convex-hull Geometry LOD export")
+            reference_template = None
+            if reference_mlod_path:
+                emit("3/6: Inspecting reference MLOD template")
+                reference_template = inspect_reference_mlod(
+                    blender_executable, reference_mlod_path, p3d_addon_zip)
+                report["stages"]["reference_mlod"] = {
+                    key: value for key, value in reference_template.items()
+                    if key != "lods"
+                }
+            emit("3/6: Editable MLOD Visual and convex-hull Geometry LOD export")
             report["stages"]["p3d_export"] = export_visual_lod(
                 blender_executable, model, output / f"{model.stem}.p3d",
                 p3d_addon_zip, scale=scale,
                 forward_axis=forward_axis, up_axis=up_axis,
                 geometry_total_mass=geometry_total_mass,
                 generate_fire_geometry=generate_fire_geometry,
-                memory_points=memory_points)
+                generate_shadow_volume=generate_shadow_volume,
+                memory_points=memory_points,
+                reference_template=reference_template,
+                reference_scaling_mode=reference_scaling_mode,
+                reference_copy_lods=reference_copy_lods,
+                p3d_materials=config_options_for_export.get("p3d_materials", {}))
+        elif reference_mlod_path:
+            raise ValueError("A reference MLOD was selected, but the Arma 3 Object Builder add-on ZIP is not configured.")
         else:
-            emit("3/4: P3D export skipped (Arma 3 Object Builder ZIP not configured)")
+            emit("3/6: P3D export skipped (Arma 3 Object Builder ZIP not configured)")
             report["stages"]["p3d_export"] = {
                 "status": "skipped",
                 "reason": "Configure the Arma 3 Object Builder add-on ZIP in External Tools.",
             }
             report["limitations"].append("MLOD P3D export skipped because no add-on ZIP was configured.")
-        set_progress(75)
+        set_progress(60)
         check_cancelled()
 
-        emit("4/4: Arma starter config and material reference export")
-        report["stages"]["arma_export"] = export_arma_starters(
-            output, model.stem, segmented["memory_points"])
+        emit("4/6: Arma addon config, model.cfg and material export")
+        report["stages"]["arma_export"] = export_arma_config(
+            output, model.stem, segmented["memory_points"], config_options_for_export)
+        check_cancelled()
+        set_progress(80)
+
+        if texture_conversion_enabled:
+            if not paa_converter_executable or not texture_input_directory:
+                raise ValueError("Texture conversion is enabled, but the converter executable or texture input directory is not configured.")
+            emit("5/6: Converting PAA and PNG textures")
+            report["stages"]["textures"] = convert_texture_directory(
+                paa_converter_executable, texture_input_directory, output / "textures",
+                recursive=texture_conversion_recursive, log=emit)
+        else:
+            report["stages"]["textures"] = {"status": "skipped", "reason": "Texture conversion is disabled."}
+        check_cancelled()
+        if pbo_build_enabled:
+            if not addon_builder_executable:
+                raise ValueError("PBO building is enabled, but AddonBuilder.exe is not configured.")
+            if "p3d_export" not in report["stages"] or report["stages"]["p3d_export"].get("status") != "exported":
+                raise ValueError("PBO building requires a successfully exported MLOD P3D. Configure the Object Builder add-on first.")
+            emit("6/6: Preparing addon source and building PBO")
+            addon_source = prepare_addon_source(
+                output, output / f"{model.stem}.p3d", config_options_for_export,
+                texture_input_directory, addon_prefix, texture_conversion_recursive)
+            if addon_pack_only:
+                report["limitations"].append("PBO was packed without binarization; the model remains editable MLOD.")
+            package_result = build_pbo(
+                addon_builder_executable, addon_source, output / "pbo", addon_prefix,
+                project_root=addon_project_root, binarize_executable=binarize_executable,
+                signing_key=addon_signing_key, pack_only=addon_pack_only)
+            report["stages"]["package"] = package_result
+            if package_result.get("stdout"):
+                emit("Addon Builder stdout:\\n" + package_result["stdout"])
+            if package_result.get("stderr"):
+                emit("Addon Builder stderr:\\n" + package_result["stderr"])
+            if not addon_pack_only:
+                report["limitations"].append(
+                    "Addon Builder produced a PBO and requested binarization, but the application cannot independently certify Binarize output; inspect tool logs and test the PBO in Arma 3."
+                )
+        else:
+            report["stages"]["package"] = {"status": "skipped", "reason": "PBO building is disabled."}
+            report["limitations"].append("No PBO was built; enable PBO building and configure Arma Addon Builder to package the addon.")
+            report["limitations"].append("No ODOL binarization was performed because PBO building is disabled.")
         check_cancelled()
         set_progress(100)
         report["status"] = "completed_with_limitations"

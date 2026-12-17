@@ -28,17 +28,29 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert "scale_factor = 0.01" in script
     assert "geometry_total_mass = 1.0" in script
     assert "generate_fire_geometry = False" in script
+    assert "generate_shadow_volume = False" in script
+    assert "p3d_materials = {}" in script
+    assert "relative_paths=not bool(p3d_materials)" in script
+    assert 'material_props.texture_path = mapping["texture"]' in script
     assert "memory_points = {}" in script
+    assert 'reference_scaling_mode = "uniform"' in script
     assert "mass_per_vertex = geometry_total_mass / len(bm.verts)" in script
     assert "visual_lod_ratios = [0.5, 0.25]" in script
-    assert "lod_props.resolution = 2 ** lod_index" in script
-    assert 'geometry_props.lod = "6"' in script
-    assert 'geometry_props.resolution = 0' in script
-    assert 'name="Component01"' in script
+    assert "lod_props.resolution = int(round(visual_lod_resolutions[lod_index]))" in script
+    assert 'props.lod = str(lod_type)' in script
+    assert 'props.resolution = int(resolution)' in script
+    assert '"%s%02d" % (component_prefix, index)' in script
+    assert 'bpy.ops.mesh.separate(type="LOOSE")' in script
     assert 'layers.float.new("a3ob_mass")' in script
     assert '"source_forward_axis": "-Y"' in script
     assert '"source_up_axis": "+Z"' in script
     assert "basis @ vertex.co" in script
+    assert "reference_copy_lods = []" in script
+    assert "imported_masses = [float(vertex[imported_mass_layer]) for vertex in mass_check.verts]" in script
+    assert "not math.isfinite(mass)" in script
+    assert "import math" in script
+    assert "bpy.ops.mesh.separate(type=\"LOOSE\")" in script
+    assert "Copied reference Geometry LOD contains negative vertex mass values." in script
 
 
 def test_export_visual_lod_runs_and_validates_mlod(tmp_path, monkeypatch):
@@ -170,4 +182,43 @@ def test_export_visual_lod_rejects_non_ascii_memory_selection(tmp_path):
         export_visual_lod(
             blender, model, tmp_path / "weapon.p3d", addon,
             memory_points={"müzle": [0, 0, 0]},
+        )
+
+
+def test_export_visual_lod_rejects_unknown_reference_scaling_mode(tmp_path):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="Reference scaling mode"):
+        export_visual_lod(
+            blender, model, tmp_path / "weapon.p3d", addon,
+            reference_scaling_mode="stretch-whatever",
+        )
+
+
+def test_export_visual_lod_requires_reference_for_copy_selection(tmp_path):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="requires a reference MLOD"):
+        export_visual_lod(blender, model, tmp_path / "copy.p3d", addon,
+                          reference_copy_lods=("6",))
+
+
+def test_export_visual_lod_rejects_unsupported_reference_copy_lod(tmp_path):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="unsupported LOD type"):
+        export_visual_lod(blender, model, tmp_path / "copy.p3d", addon,
+                          reference_template={"format": "MLOD"}, reference_copy_lods=("99",))
+
+
+@pytest.mark.parametrize("mapping", [
+    {"Body": {"texture": "textures/body.paa", "rvmat": "\\custom\\addon\\body.rvmat"}},
+    {"Body": {"texture": "\\custom\\addon\\body.png", "rvmat": "\\custom\\addon\\body.rvmat"}},
+    {"Body": {"texture": "\\custom\\addon\\body.paa", "rvmat": "\\custom\\addon\\body.txt"}},
+    {"Body": {"texture": "\\custom\\addon\\..\\body.paa", "rvmat": "\\custom\\addon\\body.rvmat"}},
+    {"Body": {"texture": "\\custom\\addon\\body.paa"}},
+])
+def test_export_visual_lod_rejects_invalid_p3d_material_mappings(tmp_path, mapping):
+    blender, model, addon = _inputs(tmp_path)
+    with pytest.raises(ValueError, match="P3D material"):
+        export_visual_lod(
+            blender, model, tmp_path / "weapon.p3d", addon,
+            p3d_materials=mapping,
         )

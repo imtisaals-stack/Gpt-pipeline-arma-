@@ -25,6 +25,7 @@ def test_main_window_builds_workbench_and_external_tools(app, monkeypatch):
     assert window.blender_edit.text() == ""
     assert window.progress_bar.value() == 0
     assert window.cancel_button.isEnabled() is False
+    assert all(not check.isChecked() for check in window.reference_lod_checks.values())
     window.close()
 
 
@@ -43,8 +44,11 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     window.geometry_mass_edit.setText("12.5")
     window.fire_geometry_check.setChecked(True)
     window.memory_points_edit.setPlainText('{"muzzle":[1,2,3]}')
+    reference_path = tmp_path / "reference.p3d"
+    reference_path.write_bytes(b"MLODtest")
+    window.reference_mlod_edit.setText(str(reference_path))
     saved = {}
-    monkeypatch.setattr(Settings, "save", lambda self: saved.setdefault("settings", self) and tmp_path / "settings.json")
+    monkeypatch.setattr(Settings, "save", lambda self: (saved.update(settings=self) or tmp_path / "settings.json"))
     monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: QMessageBox.Ok)
 
     assert window._save_settings() is True
@@ -55,6 +59,14 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     assert saved["settings"].up_axis == "+Z"
     assert saved["settings"].scale_factor == "0.01"
     assert saved["settings"].p3d_addon_zip == str(tmp_path / "Arma3ObjectBuilder.zip")
+    assert saved["settings"].reference_mlod_path == str(reference_path)
+    assert saved["settings"].reference_scaling_mode == "uniform"
+    assert saved["settings"].arma_config_json == '{"asset_type":"generic"}'
+    window.reference_scaling_combo.setCurrentIndex(window.reference_scaling_combo.findData("exact_xyz"))
+    window.reference_lod_checks["reference_copy_geometry"].setChecked(True)
+    assert window._save_settings() is True
+    assert saved["settings"].reference_scaling_mode == "exact_xyz"
+    assert saved["settings"].reference_copy_geometry == "true"
     window.close()
 
 
@@ -104,4 +116,29 @@ def test_invalid_memory_lod_json_is_rejected_before_saving(app, monkeypatch):
     monkeypatch.setattr(Settings, "save", lambda self: (_ for _ in ()).throw(AssertionError("must not save")))
     assert window._save_settings() is False
     assert warnings == ["Invalid Memory LOD JSON"]
+    window.close()
+
+def test_invalid_odol_reference_is_rejected_before_saving(app, monkeypatch, tmp_path):
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings()))
+    window = MainWindow()
+    reference = tmp_path / "reference.p3d"
+    reference.write_bytes(b"ODOLtest")
+    window.reference_mlod_edit.setText(str(reference))
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: warnings.append(args[1]))
+    monkeypatch.setattr(Settings, "save", lambda self: (_ for _ in ()).throw(AssertionError("must not save")))
+    assert window._save_settings() is False
+    assert warnings == ["Invalid reference MLOD"]
+    window.close()
+
+
+def test_invalid_arma_config_json_is_rejected_before_saving(app, monkeypatch):
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings()))
+    window = MainWindow()
+    window.arma_config_edit.setPlainText("{invalid")
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: warnings.append(args[1]))
+    monkeypatch.setattr(Settings, "save", lambda self: (_ for _ in ()).throw(AssertionError("must not save")))
+    assert window._save_settings() is False
+    assert warnings == ["Invalid Arma config JSON"]
     window.close()

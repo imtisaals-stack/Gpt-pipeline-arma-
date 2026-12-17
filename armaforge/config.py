@@ -28,7 +28,31 @@ class Settings:
     p3d_addon_zip: str = ""
     geometry_mass_kg: str = "1.0"
     fire_geometry_enabled: str = "false"
+    shadow_volume_enabled: str = "false"
     memory_points_json: str = "{}"
+    reference_mlod_path: str = ""
+    reference_scaling_mode: str = "uniform"
+    reference_copy_geometry: str = "false"
+    reference_copy_fire_geometry: str = "false"
+    reference_copy_memory: str = "false"
+    reference_copy_land_contact: str = "false"
+    reference_copy_roadway: str = "false"
+    reference_copy_paths: str = "false"
+    reference_copy_hitpoints: str = "false"
+    reference_copy_view_geometry: str = "false"
+    reference_copy_shadow_volume: str = "false"
+    arma_config_json: str = '{"asset_type":"generic"}'
+    paa_converter_executable: str = ""
+    texture_input_directory: str = ""
+    texture_conversion_enabled: str = "false"
+    texture_conversion_recursive: str = "false"
+    pbo_build_enabled: str = "false"
+    addon_builder_executable: str = ""
+    addon_prefix: str = "armaforge/addon"
+    addon_project_root: str = ""
+    binarize_executable: str = ""
+    addon_signing_key: str = ""
+    addon_pack_only: str = "false"
 
     @classmethod
     def load(cls) -> "Settings":
@@ -43,13 +67,28 @@ class Settings:
             values = {key: data.get(key, value) for key, value in defaults.items()}
             if not all(isinstance(value, str) for value in values.values()):
                 return cls()
-            if values["fire_geometry_enabled"] not in {"true", "false"}:
+            if values["fire_geometry_enabled"] not in {"true", "false"} or values["shadow_volume_enabled"] not in {"true", "false"}:
+                return cls()
+            if values["texture_conversion_enabled"] not in {"true", "false"} or values["texture_conversion_recursive"] not in {"true", "false"}:
+                return cls()
+            if values["pbo_build_enabled"] not in {"true", "false"} or values["addon_pack_only"] not in {"true", "false"}:
+                return cls()
+            if values["reference_scaling_mode"] not in {"uniform", "exact_xyz"}:
+                return cls()
+            reference_copy_keys = ("reference_copy_geometry", "reference_copy_fire_geometry", "reference_copy_memory", "reference_copy_land_contact", "reference_copy_roadway", "reference_copy_paths", "reference_copy_hitpoints", "reference_copy_view_geometry", "reference_copy_shadow_volume")
+            if any(values[key] not in {"true", "false"} for key in reference_copy_keys):
                 return cls()
             try:
                 memory_points = json.loads(values["memory_points_json"])
             except ValueError:
                 return cls()
             if not isinstance(memory_points, dict):
+                return cls()
+            try:
+                arma_config = json.loads(values["arma_config_json"])
+            except ValueError:
+                return cls()
+            if not isinstance(arma_config, dict):
                 return cls()
             if values["forward_axis"] not in AXIS_OPTIONS or values["up_axis"] not in AXIS_OPTIONS:
                 return cls()

@@ -20,21 +20,23 @@ def test_pipeline_runs_all_stages_and_writes_report(tmp_path, monkeypatch):
         assert up_axis == "+Z"
         return {"method": "test", "point_count": 2, "memory_points": {"trigger": [0, 0, 0]}}
 
-    def fake_export(destination, name, memory):
+    def fake_export(destination, name, memory, options=None):
         return {"config_cpp": str(destination / "config.cpp")}
 
     monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
     monkeypatch.setattr(pipeline, "run_segmentation", fake_segment)
-    monkeypatch.setattr(pipeline, "export_arma_starters", fake_export)
+    monkeypatch.setattr(pipeline, "export_arma_config", fake_export)
 
     progress = []
     report = pipeline.run_pipeline(model, "blender.exe", output, forward_axis="-Y", up_axis="+Z", progress=progress.append)
-    assert progress == [0, 25, 50, 75, 100]
+    assert progress == [0, 20, 40, 60, 80, 100]
     saved = json.loads((output / "pipeline_report.json").read_text(encoding="utf-8"))
     assert report["status"] == "completed_with_limitations"
     assert saved["status"] == "completed_with_limitations"
-    assert set(report["stages"]) == {"blender", "segmentation", "p3d_export", "arma_export"}
+    assert set(report["stages"]) == {"blender", "segmentation", "p3d_export", "arma_export", "textures", "package"}
     assert report["stages"]["p3d_export"]["status"] == "skipped"
+    assert report["stages"]["textures"]["status"] == "skipped"
+    assert report["stages"]["package"]["status"] == "skipped"
 
 
 def test_pipeline_records_failure_without_masking_original_error(tmp_path, monkeypatch):
@@ -91,17 +93,34 @@ def test_pipeline_runs_optional_p3d_export_when_addon_is_configured(tmp_path, mo
         assert kwargs["geometry_total_mass"] == 12.5
         assert kwargs["generate_fire_geometry"] is True
         assert kwargs["memory_points"] == {"muzzle": [0, 0, 1]}
+        assert kwargs["reference_scaling_mode"] == "exact_xyz"
+        assert kwargs["p3d_materials"] == {
+            "Body": {
+                "texture": "\\custom\\addon\\ArmaForge\\textures\\body_co.paa",
+                "rvmat": "\\custom\\addon\\materials\\body.rvmat",
+            }
+        }
         return {"status": "exported", "format": "MLOD", "p3d_path": str(destination)}
 
     monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
     monkeypatch.setattr(pipeline, "run_segmentation", fake_segment)
     monkeypatch.setattr(pipeline, "export_visual_lod", fake_p3d)
-    monkeypatch.setattr(pipeline, "export_arma_starters", lambda *args: {"starter": True})
+    monkeypatch.setattr(pipeline, "export_arma_config", lambda *args: {"starter": True})
 
     report = pipeline.run_pipeline(model, "blender.exe", output, p3d_addon_zip=addon,
                                     geometry_total_mass=12.5,
                                     generate_fire_geometry=True,
-                                    memory_points={"muzzle": [0, 0, 1]})
+                                    memory_points={"muzzle": [0, 0, 1]},
+                                    reference_scaling_mode="exact_xyz",
+                                    addon_prefix="custom/addon",
+                                    arma_config_options={
+                                        "p3d_materials": {
+                                            "Body": {
+                                                "texture": "\\custom\\addon\\ArmaForge\\textures\\body_co.paa",
+                                                "rvmat": "\\custom\\addon\\materials\\body.rvmat",
+                                            }
+                                        }
+                                    })
     assert report["stages"]["p3d_export"]["format"] == "MLOD"
 
 
@@ -135,4 +154,40 @@ def test_pipeline_cancels_after_current_stage_and_writes_report(tmp_path, monkey
     report = json.loads((output / "pipeline_report.json").read_text(encoding="utf-8"))
     assert report["status"] == "cancelled"
     assert calls["segmentation"] is False
-    assert progress == [0, 25]
+    assert progress == [0, 20]
+
+
+def test_pipeline_runs_optional_texture_conversion_and_pbo_stages(tmp_path, monkeypatch):
+    model = tmp_path / "weapon.obj"
+    model.write_text("o weapon\n", encoding="utf-8")
+    addon = tmp_path / "ObjectBuilder.zip"
+    addon.write_bytes(b"zip")
+    builder = tmp_path / "AddonBuilder.exe"
+    builder.touch()
+    texture_dir = tmp_path / "textures"
+    texture_dir.mkdir()
+    output = tmp_path / "output"
+
+    def fake_extract(blender, source, destination, scale=1.0):
+        np.savez(destination, points=np.array([[0, 0, 0], [1, 1, 1]], dtype=np.float32))
+        return {"npz_path": str(destination)}
+
+    monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
+    monkeypatch.setattr(pipeline, "run_segmentation", lambda *a, **k: {"method": "test", "memory_points": {}})
+    monkeypatch.setattr(pipeline, "export_visual_lod", lambda *a, **k: {"status": "exported", "p3d_path": str(output / "weapon.p3d")})
+    def fake_config(*args, **kwargs):
+        assert args[3]["addon_prefix"] == "custom/addon"
+        return {"config_cpp": "config.cpp"}
+
+    monkeypatch.setattr(pipeline, "export_arma_config", fake_config)
+    monkeypatch.setattr(pipeline, "convert_texture_directory", lambda *a, **k: {"status": "converted", "count": 2})
+    monkeypatch.setattr(pipeline, "prepare_addon_source", lambda *a, **k: output / "addon")
+    monkeypatch.setattr(pipeline, "build_pbo", lambda *a, **k: {"status": "built", "pbo_path": "addon.pbo"})
+
+    report = pipeline.run_pipeline(
+        model, "blender.exe", output, p3d_addon_zip=addon,
+        texture_conversion_enabled=True, paa_converter_executable=tmp_path / "converter.exe",
+        texture_input_directory=texture_dir, pbo_build_enabled=True,
+        addon_builder_executable=builder, addon_prefix="custom/addon")
+    assert report["stages"]["textures"]["count"] == 2
+    assert report["stages"]["package"]["status"] == "built"

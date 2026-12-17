@@ -48,3 +48,10 @@ def test_invalid_saved_scale_returns_defaults(tmp_path, monkeypatch, scale):
     monkeypatch.setattr("armaforge.config.settings_path", lambda: target)
     target.write_text(json.dumps({"scale_factor": scale}), encoding="utf-8")
     assert Settings.load() == Settings()
+
+
+def test_invalid_reference_scaling_mode_returns_defaults(tmp_path, monkeypatch):
+    target = tmp_path / "settings.json"
+    monkeypatch.setattr("armaforge.config.settings_path", lambda: target)
+    target.write_text(json.dumps({"reference_scaling_mode": "nonuniformish"}), encoding="utf-8")
+    assert Settings.load() == Settings()
