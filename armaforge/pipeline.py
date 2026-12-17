@@ -149,7 +149,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
 
         emit("4/6: Arma addon config, model.cfg and material export")
         config_options_for_export = dict(arma_config_options or {})
-        config_options_for_export.setdefault("addon_prefix", addon_prefix)
+        config_options_for_export["addon_prefix"] = addon_prefix
         report["stages"]["arma_export"] = export_arma_config(
             output, model.stem, segmented["memory_points"], config_options_for_export)
         check_cancelled()
