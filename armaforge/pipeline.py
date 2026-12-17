@@ -89,13 +89,13 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
     try:
         set_progress(0)
         check_cancelled()
-        emit("1/4: Blender import and mesh extraction")
+        emit("1/5: Blender import and mesh extraction")
         report["stages"]["blender"] = extract_mesh(
             blender_executable, model, output / "mesh_data.npz", scale=scale)
         set_progress(20)
         check_cancelled()
 
-        emit("2/4: Coordinate-aware point segmentation")
+        emit("2/5: Coordinate-aware point segmentation")
         segmented = run_segmentation(
             output / "mesh_data.npz", output, checkpoint,
             forward_axis=forward_axis, up_axis=up_axis)
@@ -107,14 +107,14 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         if p3d_addon_zip:
             reference_template = None
             if reference_mlod_path:
-                emit("3/4: Inspecting reference MLOD template")
+                emit("3/5: Inspecting reference MLOD template")
                 reference_template = inspect_reference_mlod(
                     blender_executable, reference_mlod_path, p3d_addon_zip)
                 report["stages"]["reference_mlod"] = {
                     key: value for key, value in reference_template.items()
                     if key != "lods"
                 }
-            emit("3/4: Editable MLOD Visual and convex-hull Geometry LOD export")
+            emit("3/5: Editable MLOD Visual and convex-hull Geometry LOD export")
             report["stages"]["p3d_export"] = export_visual_lod(
                 blender_executable, model, output / f"{model.stem}.p3d",
                 p3d_addon_zip, scale=scale,
@@ -127,7 +127,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         elif reference_mlod_path:
             raise ValueError("A reference MLOD was selected, but the Arma 3 Object Builder add-on ZIP is not configured.")
         else:
-            emit("3/4: P3D export skipped (Arma 3 Object Builder ZIP not configured)")
+            emit("3/5: P3D export skipped (Arma 3 Object Builder ZIP not configured)")
             report["stages"]["p3d_export"] = {
                 "status": "skipped",
                 "reason": "Configure the Arma 3 Object Builder add-on ZIP in External Tools.",
@@ -136,7 +136,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         set_progress(60)
         check_cancelled()
 
-        emit("4/4: Arma starter config and material reference export")
+        emit("4/5: Arma starter config and material reference export")
         report["stages"]["arma_export"] = export_arma_config(
             output, model.stem, segmented["memory_points"], arma_config_options)
         check_cancelled()
