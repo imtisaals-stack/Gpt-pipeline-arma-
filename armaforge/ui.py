@@ -49,6 +49,10 @@ class Worker(QObject):
                 reference_mlod_path=self.settings.reference_mlod_path or None,
                 reference_scaling_mode=self.settings.reference_scaling_mode,
                 arma_config_options=json.loads(self.settings.arma_config_json),
+                paa_converter_executable=self.settings.paa_converter_executable or None,
+                texture_input_directory=self.settings.texture_input_directory or None,
+                texture_conversion_enabled=self.settings.texture_conversion_enabled == "true",
+                texture_conversion_recursive=self.settings.texture_conversion_recursive == "true",
                 log=self.log.emit,
                 progress=self.progress.emit,
                 cancel_check=self.cancel_event.is_set,
@@ -164,6 +168,27 @@ class MainWindow(QMainWindow):
         form.addRow("Arma addon config / model.cfg options (JSON)", self.arma_config_edit)
         form.addRow(QLabel('Configure asset_type, class_name, parent_class, model_path, skeleton_bones, sections and animations. See README for examples.'))
 
+        self.texture_conversion_check = QCheckBox("Enable PAA ↔ PNG texture conversion stage")
+        self.texture_conversion_check.setChecked(self.settings.texture_conversion_enabled == "true")
+        form.addRow("Texture conversion", self.texture_conversion_check)
+        self.paa_converter_edit = QLineEdit(self.settings.paa_converter_executable)
+        browse_converter = QPushButton("Browse")
+        browse_converter.clicked.connect(self._choose_converter)
+        converter_row = QHBoxLayout()
+        converter_row.addWidget(self.paa_converter_edit, 1)
+        converter_row.addWidget(browse_converter)
+        form.addRow("PAA converter executable", converter_row)
+        self.texture_directory_edit = QLineEdit(self.settings.texture_input_directory)
+        browse_texture_dir = QPushButton("Browse")
+        browse_texture_dir.clicked.connect(self._choose_texture_directory)
+        texture_dir_row = QHBoxLayout()
+        texture_dir_row.addWidget(self.texture_directory_edit, 1)
+        texture_dir_row.addWidget(browse_texture_dir)
+        form.addRow("Texture source directory", texture_dir_row)
+        self.texture_recursive_check = QCheckBox("Scan texture folders recursively")
+        self.texture_recursive_check.setChecked(self.settings.texture_conversion_recursive == "true")
+        form.addRow(self.texture_recursive_check)
+
         self.p3d_addon_edit = QLineEdit(self.settings.p3d_addon_zip)
         browse_p3d_addon = QPushButton("Browse")
         browse_p3d_addon.clicked.connect(self._choose_p3d_addon)
@@ -215,6 +240,18 @@ class MainWindow(QMainWindow):
         if path:
             self.output_edit.setText(path)
 
+    def _choose_converter(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose PAA to PNG converter executable", "", "Applications (*.exe);;All files (*)"
+        )
+        if path:
+            self.paa_converter_edit.setText(path)
+
+    def _choose_texture_directory(self):
+        path = QFileDialog.getExistingDirectory(self, "Choose texture source directory")
+        if path:
+            self.texture_directory_edit.setText(path)
+
     def _choose_p3d_addon(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "Choose Arma 3 Object Builder add-on ZIP", "",
@@ -245,6 +282,10 @@ class MainWindow(QMainWindow):
             reference_mlod_path=self.reference_mlod_edit.text().strip(),
             reference_scaling_mode=str(self.reference_scaling_combo.currentData()),
             arma_config_json=self.arma_config_edit.toPlainText().strip() or '{"asset_type":"generic"}',
+            paa_converter_executable=self.paa_converter_edit.text().strip(),
+            texture_input_directory=self.texture_directory_edit.text().strip(),
+            texture_conversion_enabled="true" if self.texture_conversion_check.isChecked() else "false",
+            texture_conversion_recursive="true" if self.texture_recursive_check.isChecked() else "false",
         )
         try:
             scale_value = float(candidate.scale_factor)
@@ -305,6 +346,15 @@ class MainWindow(QMainWindow):
                         raise ValueError("not MLOD")
             except (OSError, ValueError):
                 QMessageBox.warning(self, "Invalid reference MLOD", "The selected P3D is not an editable MLOD file. ODOL references are not supported.")
+                return False
+        if candidate.texture_conversion_enabled == "true":
+            converter = Path(candidate.paa_converter_executable)
+            texture_dir = Path(candidate.texture_input_directory)
+            if not converter.is_file() or converter.suffix.lower() != ".exe":
+                QMessageBox.warning(self, "Invalid texture converter", "Select an existing PAA_to_PNG.exe, or disable texture conversion.")
+                return False
+            if not texture_dir.is_dir():
+                QMessageBox.warning(self, "Invalid texture directory", "Select an existing folder containing .paa and/or .png files.")
                 return False
         if candidate.p3d_addon_zip:
             addon_path = Path(candidate.p3d_addon_zip)
