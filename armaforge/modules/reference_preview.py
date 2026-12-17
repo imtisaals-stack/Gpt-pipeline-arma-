@@ -25,7 +25,7 @@ def preview_reference_fit(blender_executable: str | Path, model_path: str | Path
             points = np.asarray(archive["points"], dtype=np.float64)
     if points.ndim != 2 or points.shape[1] != 3 or len(points) == 0:
         raise RuntimeError("Source model did not produce a valid point cloud for preview.")
-    canonical = (basis @ points.T).T
+    canonical = (basis.T @ points.T).T
     source_min = canonical.min(axis=0)
     source_max = canonical.max(axis=0)
     source_dimensions = source_max - source_min
