@@ -15,6 +15,7 @@ def test_generates_generic_config_model_cfg_and_rvmat(tmp_path):
     assert json.loads((tmp_path / "memory_points.json").read_text()) == {"muzzle": [[0, 0, 1]]}
     config = (tmp_path / "config.cpp").read_text()
     assert "class CfgPatches" in config
+    assert 'model = "\\\\armaforge\\\\addon\\\\ArmaForge\\\\sample_model.p3d";' in config
     assert "class CfgVehicles" in config
     assert "class sample_model: ThingX" in config
     assert 'units[] = {"sample_model"};' in config
@@ -26,7 +27,7 @@ def test_generates_weapon_class_and_model_animations(tmp_path):
         "class_name": "AF_Rifle",
         "display_name": "ArmaForge Rifle",
         "parent_class": "Rifle_Base_F",
-        "model_path": "\\ArmaForge\\rifle.p3d",
+        "model_path": "\\armaforge\\addon\\ArmaForge\\rifle.p3d",
         "magazines": ["30Rnd_65x39_caseless_mag"],
         "skeleton_bones": [["bolt", ""], ["bolt_axis", ""]],
         "sections": ["body", "bolt"],
