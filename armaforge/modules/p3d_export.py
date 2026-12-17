@@ -20,6 +20,19 @@ output_path = __OUTPUT_PATH__
 addon_zip = __ADDON_ZIP__
 scale_factor = __SCALE_FACTOR__
 visual_lod_ratios = __VISUAL_LOD_RATIOS__
+visual_lod_resolutions = __VISUAL_LOD_RESOLUTIONS__
+if reference_template is not None:
+    reference_visual_lods = sorted(
+        [item for item in reference_template["lods"] if str(item["lod"]) == "0"],
+        key=lambda item: float(item["resolution"]),
+    )
+    if reference_visual_lods:
+        visual_lod_resolutions = [float(item["resolution"]) for item in reference_visual_lods]
+        base_vertices = max(1, int(reference_visual_lods[0]["vertex_count"]))
+        visual_lod_ratios = [
+            max(0.05, min(0.95, float(item["vertex_count"]) / base_vertices))
+            for item in reference_visual_lods[1:]
+        ]
 geometry_total_mass = __GEOMETRY_TOTAL_MASS__
 generate_fire_geometry = __GENERATE_FIRE_GEOMETRY__
 memory_points = __MEMORY_POINTS__
@@ -115,7 +128,7 @@ if reference_template is not None:
 lod_props = active.a3ob_properties_object
 lod_props.is_a3_lod = True
 lod_props.lod = "0"
-lod_props.resolution = 1
+lod_props.resolution = visual_lod_resolutions[0] if visual_lod_resolutions else 1
 
 vertex_count = len(active.data.vertices)
 polygon_count = len(active.data.polygons)
@@ -144,7 +157,7 @@ for lod_index, ratio in enumerate(visual_lod_ratios, start=1):
     lod_props = lod_object.a3ob_properties_object
     lod_props.is_a3_lod = True
     lod_props.lod = "0"
-    lod_props.resolution = 2 ** lod_index
+    lod_props.resolution = visual_lod_resolutions[lod_index] if lod_index < len(visual_lod_resolutions) else 2 ** lod_index
     lod_objects.append(lod_object)
 
 # Build a separate Arma Geometry LOD from the complete source mesh. A convex
@@ -438,6 +451,7 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
             .replace("__ADDON_ZIP__", json.dumps(str(addon_zip.resolve())))
             .replace("__SCALE_FACTOR__", repr(float(scale)))
             .replace("__VISUAL_LOD_RATIOS__", json.dumps(list(visual_lod_ratios)))
+            .replace("__VISUAL_LOD_RESOLUTIONS__", json.dumps([1.0] + [2.0 ** i for i in range(1, len(visual_lod_ratios) + 1)]))
             .replace("__GEOMETRY_TOTAL_MASS__", repr(float(geometry_total_mass)))
             .replace("__GENERATE_FIRE_GEOMETRY__", repr(bool(generate_fire_geometry)))
             .replace("__MEMORY_POINTS__", json.dumps(memory_points or {}))
