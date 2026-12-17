@@ -214,6 +214,6 @@ def export_arma_config(output_dir: str | Path, model_name: str,
             "Skeleton bones, sections and animation selections must match P3D named selections.",
             "Weapon, magazine and vehicle gameplay parameters require asset-specific authoring and in-game tests.",
             "RVMAT shader/texture stages require model-specific validation.",
-            "This generator does not binarize or package a PBO."
+            "This config generator writes editable source files only; the pipeline has a separate optional Addon Builder packaging stage."
         ]
     }
