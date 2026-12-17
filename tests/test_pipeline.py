@@ -140,3 +140,35 @@ def test_pipeline_cancels_after_current_stage_and_writes_report(tmp_path, monkey
     assert report["status"] == "cancelled"
     assert calls["segmentation"] is False
     assert progress == [0, 20]
+
+
+def test_pipeline_runs_optional_texture_conversion_and_pbo_stages(tmp_path, monkeypatch):
+    model = tmp_path / "weapon.obj"
+    model.write_text("o weapon\n", encoding="utf-8")
+    addon = tmp_path / "ObjectBuilder.zip"
+    addon.write_bytes(b"zip")
+    builder = tmp_path / "AddonBuilder.exe"
+    builder.touch()
+    texture_dir = tmp_path / "textures"
+    texture_dir.mkdir()
+    output = tmp_path / "output"
+
+    def fake_extract(blender, source, destination, scale=1.0):
+        np.savez(destination, points=np.array([[0, 0, 0], [1, 1, 1]], dtype=np.float32))
+        return {"npz_path": str(destination)}
+
+    monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
+    monkeypatch.setattr(pipeline, "run_segmentation", lambda *a, **k: {"method": "test", "memory_points": {}})
+    monkeypatch.setattr(pipeline, "export_visual_lod", lambda *a, **k: {"status": "exported", "p3d_path": str(output / "weapon.p3d")})
+    monkeypatch.setattr(pipeline, "export_arma_config", lambda *a, **k: {"config_cpp": "config.cpp"})
+    monkeypatch.setattr(pipeline, "convert_texture_directory", lambda *a, **k: {"status": "converted", "count": 2})
+    monkeypatch.setattr(pipeline, "prepare_addon_source", lambda *a, **k: output / "addon")
+    monkeypatch.setattr(pipeline, "build_pbo", lambda *a, **k: {"status": "built", "pbo_path": "addon.pbo"})
+
+    report = pipeline.run_pipeline(
+        model, "blender.exe", output, p3d_addon_zip=addon,
+        texture_conversion_enabled=True, paa_converter_executable=tmp_path / "converter.exe",
+        texture_input_directory=texture_dir, pbo_build_enabled=True,
+        addon_builder_executable=builder, addon_prefix="custom/addon")
+    assert report["stages"]["textures"]["count"] == 2
+    assert report["stages"]["package"]["status"] == "built"
