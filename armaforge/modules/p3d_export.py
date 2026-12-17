@@ -26,6 +26,7 @@ generate_fire_geometry = __GENERATE_FIRE_GEOMETRY__
 memory_points = __MEMORY_POINTS__
 reference_template = __REFERENCE_TEMPLATE__
 reference_scaling_mode = __REFERENCE_SCALING_MODE__
+reference_copy_lods = __REFERENCE_COPY_LODS__
 if reference_template is not None:
     reference_visual_lods = sorted(
         [item for item in reference_template["lods"] if str(item["lod"]) == "0"],
@@ -169,64 +170,107 @@ for lod_index, ratio in enumerate(visual_lod_ratios, start=1):
     lod_props.resolution = int(round(visual_lod_resolutions[lod_index])) if lod_index < len(visual_lod_resolutions) else 2 ** lod_index
     lod_objects.append(lod_object)
 
+
+# Selectively copy specialized LODs from the reference MLOD.
+copied_reference_lods = []
+if reference_copy_lods:
+    if reference_template is None:
+        raise RuntimeError("Reference LOD copying requires a reference MLOD template.")
+    if "9" in reference_copy_lods and memory_points:
+        raise RuntimeError("Choose either copied reference Memory LOD or newly supplied Memory LOD points, not both.")
+    objects_before_reference = {obj.as_pointer() for obj in bpy.context.scene.objects}
+    reference_import_result = bpy.ops.a3ob.import_p3d(filepath=reference_template["reference_path"])
+    if 'FINISHED' not in reference_import_result:
+        raise RuntimeError("Could not import reference MLOD for selective LOD copying.")
+    imported_reference_objects = [
+        obj for obj in bpy.context.scene.objects
+        if obj.as_pointer() not in objects_before_reference
+        and obj.type == "MESH"
+        and obj.a3ob_properties_object.is_a3_lod
+    ]
+    if not imported_reference_objects:
+        raise RuntimeError("Reference import produced no additional LOD objects.")
+    for lod_id in reference_copy_lods:
+        matches = [obj for obj in imported_reference_objects
+                   if str(obj.a3ob_properties_object.lod) == lod_id]
+        if not matches:
+            raise RuntimeError("Requested reference LOD is missing: " + lod_id)
+        for reference_object in matches:
+            duplicate = reference_object.copy()
+            duplicate.data = reference_object.data.copy()
+            duplicate.name = "ReferenceCopy_%s_%s" % (lod_id, reference_object.name)
+            duplicate.data.name = duplicate.name + "_Mesh"
+            bpy.context.collection.objects.link(duplicate)
+            copied_reference_lods.append({
+                "lod": lod_id,
+                "resolution": int(round(reference_object.a3ob_properties_object.resolution)),
+                "vertex_count": len(duplicate.data.vertices),
+                "polygon_count": len(duplicate.data.polygons),
+                "selection_names": [group.name for group in duplicate.vertex_groups],
+            })
+    for reference_object in imported_reference_objects:
+        bpy.data.objects.remove(reference_object, do_unlink=True)
+
 # Build a separate Arma Geometry LOD from the complete source mesh. A convex
 # hull is a conservative collision proxy, not a detailed hitbox. The add-on
 # requires a Component## vertex selection and non-zero per-vertex mass.
-geometry = active.copy()
-geometry.data = active.data.copy()
-geometry.name = "GeometryLOD"
-geometry.data.name = "GeometryLODMesh"
-bpy.context.collection.objects.link(geometry)
-
-# Remove copied visual modifiers and component groups before constructing the
-# collision component from the new hull.
-for modifier in list(geometry.modifiers):
-    geometry.modifiers.remove(modifier)
-for group in list(geometry.vertex_groups):
-    geometry.vertex_groups.remove(group)
-
-bpy.ops.object.select_all(action="DESELECT")
-geometry.select_set(True)
-bpy.context.view_layer.objects.active = geometry
-bpy.ops.object.mode_set(mode="EDIT")
-bpy.ops.mesh.select_all(action="SELECT")
-bpy.ops.mesh.convex_hull()
-bpy.ops.mesh.quads_convert_to_tris()
-bpy.ops.object.mode_set(mode="OBJECT")
-
-if len(geometry.data.vertices) < 4 or len(geometry.data.polygons) < 4:
-    raise RuntimeError(
-        "Geometry LOD convex hull is not a closed 3D volume. "
-        "Use a source mesh with non-coplanar geometry."
-    )
-
-component = geometry.vertex_groups.new(name="Component01")
-component.add([vertex.index for vertex in geometry.data.vertices], 1.0, "REPLACE")
-
-bm = bmesh.new()
-try:
-    bm.from_mesh(geometry.data)
-    mass_layer = bm.verts.layers.float.get("a3ob_mass")
-    if mass_layer is None:
-        mass_layer = bm.verts.layers.float.new("a3ob_mass")
-    mass_per_vertex = geometry_total_mass / len(bm.verts)
-    for vertex in bm.verts:
-        vertex[mass_layer] = mass_per_vertex
-    if abs(bm.calc_volume(signed=True)) <= 1e-9:
-        raise RuntimeError("Geometry LOD convex hull has zero volume; source mesh is degenerate.")
-    if any(not edge.is_manifold for edge in bm.edges):
-        raise RuntimeError("Geometry LOD convex hull is not a closed manifold.")
-    if any(vertex[mass_layer] < 0.001 for vertex in bm.verts):
-        raise RuntimeError("Geometry LOD contains vertices without valid mass.")
-    bm.to_mesh(geometry.data)
-    geometry.data.update()
-finally:
-    bm.free()
-
-geometry_props = geometry.a3ob_properties_object
-geometry_props.is_a3_lod = True
-geometry_props.lod = "6"
-geometry_props.resolution = 0
+geometry = None
+if "6" not in reference_copy_lods:
+    geometry = active.copy()
+    geometry.data = active.data.copy()
+    geometry.name = "GeometryLOD"
+    geometry.data.name = "GeometryLODMesh"
+    bpy.context.collection.objects.link(geometry)
+    
+    # Remove copied visual modifiers and component groups before constructing the
+    # collision component from the new hull.
+    for modifier in list(geometry.modifiers):
+        geometry.modifiers.remove(modifier)
+    for group in list(geometry.vertex_groups):
+        geometry.vertex_groups.remove(group)
+    
+    bpy.ops.object.select_all(action="DESELECT")
+    geometry.select_set(True)
+    bpy.context.view_layer.objects.active = geometry
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.convex_hull()
+    bpy.ops.mesh.quads_convert_to_tris()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    
+    if len(geometry.data.vertices) < 4 or len(geometry.data.polygons) < 4:
+        raise RuntimeError(
+            "Geometry LOD convex hull is not a closed 3D volume. "
+            "Use a source mesh with non-coplanar geometry."
+        )
+    
+    component = geometry.vertex_groups.new(name="Component01")
+    component.add([vertex.index for vertex in geometry.data.vertices], 1.0, "REPLACE")
+    
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(geometry.data)
+        mass_layer = bm.verts.layers.float.get("a3ob_mass")
+        if mass_layer is None:
+            mass_layer = bm.verts.layers.float.new("a3ob_mass")
+        mass_per_vertex = geometry_total_mass / len(bm.verts)
+        for vertex in bm.verts:
+            vertex[mass_layer] = mass_per_vertex
+        if abs(bm.calc_volume(signed=True)) <= 1e-9:
+            raise RuntimeError("Geometry LOD convex hull has zero volume; source mesh is degenerate.")
+        if any(not edge.is_manifold for edge in bm.edges):
+            raise RuntimeError("Geometry LOD convex hull is not a closed manifold.")
+        if any(vertex[mass_layer] < 0.001 for vertex in bm.verts):
+            raise RuntimeError("Geometry LOD contains vertices without valid mass.")
+        bm.to_mesh(geometry.data)
+        geometry.data.update()
+    finally:
+        bm.free()
+    
+    geometry_props = geometry.a3ob_properties_object
+    geometry_props.is_a3_lod = True
+    geometry_props.lod = "6"
+    geometry_props.resolution = 0
 
 
 # Optional Fire Geometry: a single convex-hull hitbox proxy. This is deliberately
