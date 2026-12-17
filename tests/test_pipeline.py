@@ -29,12 +29,13 @@ def test_pipeline_runs_all_stages_and_writes_report(tmp_path, monkeypatch):
 
     progress = []
     report = pipeline.run_pipeline(model, "blender.exe", output, forward_axis="-Y", up_axis="+Z", progress=progress.append)
-    assert progress == [0, 25, 50, 75, 100]
+    assert progress == [0, 20, 40, 60, 80, 100]
     saved = json.loads((output / "pipeline_report.json").read_text(encoding="utf-8"))
     assert report["status"] == "completed_with_limitations"
     assert saved["status"] == "completed_with_limitations"
-    assert set(report["stages"]) == {"blender", "segmentation", "p3d_export", "arma_export"}
+    assert set(report["stages"]) == {"blender", "segmentation", "p3d_export", "arma_export", "textures"}
     assert report["stages"]["p3d_export"]["status"] == "skipped"
+    assert report["stages"]["textures"]["status"] == "skipped"
 
 
 def test_pipeline_records_failure_without_masking_original_error(tmp_path, monkeypatch):
@@ -137,4 +138,4 @@ def test_pipeline_cancels_after_current_stage_and_writes_report(tmp_path, monkey
     report = json.loads((output / "pipeline_report.json").read_text(encoding="utf-8"))
     assert report["status"] == "cancelled"
     assert calls["segmentation"] is False
-    assert progress == [0, 25]
+    assert progress == [0, 20]
