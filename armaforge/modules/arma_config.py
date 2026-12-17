@@ -89,8 +89,11 @@ def export_arma_config(output_dir: str | Path, model_name: str,
     picture = str(opts.get("picture", "")).strip()
     selections = _strings(opts.get("hidden_selections", []), "hidden_selections")
     textures = _strings(opts.get("hidden_textures", []), "hidden_textures")
+    materials = _strings(opts.get("hidden_selections_materials", []), "hidden_selections_materials")
     if textures and len(textures) != len(selections):
         raise ValueError("hidden_textures and hidden_selections must have equal lengths.")
+    if materials and len(materials) != len(selections):
+        raise ValueError("hidden_selections_materials and hidden_selections must have equal lengths.")
 
     skeleton = _id(opts.get("skeleton_name", class_name + "_Skeleton"), "skeleton_name")
     bones = opts.get("skeleton_bones", [])
@@ -162,6 +165,8 @@ def export_arma_config(output_dir: str | Path, model_name: str,
         props.append("        hiddenSelections[] = {" + ", ".join(_q(x) for x in selections) + "};")
     if textures:
         props.append("        hiddenSelectionsTextures[] = {" + ", ".join(_q(x) for x in textures) + "};")
+    if materials:
+        props.append("        hiddenSelectionsMaterials[] = {" + ", ".join(_q(x) for x in materials) + "};")
     animation_sources = opts.get("animation_sources", [])
     if not isinstance(animation_sources, list) or any(not isinstance(item, dict) for item in animation_sources):
         raise ValueError("animation_sources must be an array of objects.")
