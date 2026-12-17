@@ -65,8 +65,14 @@ def export_arma_config(output_dir: str | Path, model_name: str,
         raise ValueError("addon_prefix must be a safe relative virtual path.")
     virtual_prefix = addon_prefix.replace("/", chr(92))
     model = str(opts.get("model_path", chr(92) + virtual_prefix + chr(92) + "ArmaForge" + chr(92) + class_name + ".p3d")).strip()
-    if not display or not model or '"' in model or "\n" in model:
-        raise ValueError("display_name and model_path must be non-empty; model_path cannot contain quotes or newlines.")
+    normalized_model = model.replace(chr(92), "/").strip("/")
+    normalized_prefix_parts = addon_prefix.split("/")
+    model_parts = normalized_model.split("/")
+    if (not display or not model or any(part in {"", ".", ".."} for part in model_parts)
+            or ":" in model_parts[0] or len(model_parts) <= len(normalized_prefix_parts)
+            or tuple(part.lower() for part in model_parts[:len(normalized_prefix_parts)]) != tuple(part.lower() for part in normalized_prefix_parts)
+            or any(ch in model for ch in ('"', chr(10), chr(13)))):
+        raise ValueError("display_name must be non-empty and model_path must be a safe virtual path beneath addon_prefix.")
     model_file_stem = model.replace(chr(92), "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
     model_cfg_class = _id(model_file_stem, "model filename for CfgModels")
     author = str(opts.get("author", "")).strip()
