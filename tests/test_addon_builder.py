@@ -14,7 +14,7 @@ def test_prepare_addon_source_stages_config_model_and_paa(tmp_path):
     textures = tmp_path / "textures"
     (textures / "weapons").mkdir(parents=True)
     (textures / "weapons" / "body.paa").write_bytes(b"PAA")
-    source = prepare_addon_source(output, p3d, {"model_path": "\\ArmaForge\\sample.p3d"},
+    source = prepare_addon_source(output, p3d, {"model_path": "\\custom\\addon\\ArmaForge\\sample.p3d"},
                                   textures, "custom/addon")
     assert (source / "config.cpp").is_file()
     assert (source / "model.cfg").is_file()
