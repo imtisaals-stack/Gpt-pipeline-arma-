@@ -13,6 +13,7 @@ P3D_EXPORT_SCRIPT = r'''
 import bpy
 import bmesh
 import json
+import math
 from mathutils import Matrix, Vector
 
 model_path = __MODEL_PATH__
