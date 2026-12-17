@@ -57,6 +57,8 @@ def test_generates_weapon_class_and_model_animations(tmp_path):
     {"skeleton_bones": [["only_one"]]},
     {"animations": [{"name": "bad-name", "selection": "bolt"}]},
     {"hidden_selections": ["body"], "hidden_textures": ["a", "b"]},
+    {"model_path": "\\armaforge\\addon\\..\\outside.p3d"},
+    {"model_path": "\\other_addon\\model.p3d"},
 ])
 def test_rejects_invalid_configuration_options(tmp_path, options):
     with pytest.raises(ValueError):
