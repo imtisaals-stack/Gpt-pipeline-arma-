@@ -147,9 +147,11 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         set_progress(60)
         check_cancelled()
 
-        emit("4/6: Arma starter config and material reference export")
+        emit("4/6: Arma addon config, model.cfg and material export")
+        config_options_for_export = dict(arma_config_options or {})
+        config_options_for_export.setdefault("addon_prefix", addon_prefix)
         report["stages"]["arma_export"] = export_arma_config(
-            output, model.stem, segmented["memory_points"], arma_config_options)
+            output, model.stem, segmented["memory_points"], config_options_for_export)
         check_cancelled()
         set_progress(80)
 
@@ -170,7 +172,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                 raise ValueError("PBO building requires a successfully exported MLOD P3D. Configure the Object Builder add-on first.")
             emit("6/6: Preparing addon source and building PBO")
             addon_source = prepare_addon_source(
-                output, output / f"{model.stem}.p3d", arma_config_options,
+                output, output / f"{model.stem}.p3d", config_options_for_export,
                 texture_input_directory, addon_prefix)
             report["stages"]["package"] = build_pbo(
                 addon_builder_executable, addon_source, output / "pbo", addon_prefix,
