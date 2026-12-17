@@ -474,6 +474,38 @@ imported_lods = [
 if not imported_lods:
     raise RuntimeError("The exported P3D could not be re-imported as a LOD.")
 
+material_assignments_round_trip = []
+if p3d_materials:
+    imported_visual = next(
+        (obj for obj in imported_lods
+         if str(obj.a3ob_properties_object.lod) == "0"
+         and int(obj.a3ob_properties_object.resolution) == int(round(visual_lod_resolutions[0]))),
+        None,
+    )
+    if imported_visual is None:
+        raise RuntimeError("Visual LOD is missing while validating P3D material assignments.")
+    imported_material_pairs = set()
+    for material in imported_visual.data.materials:
+        material_props = material.a3ob_properties_material
+        pair = (
+            material_props.texture_path.replace("/", chr(92)).lower(),
+            material_props.material_path.replace("/", chr(92)).lower(),
+        )
+        imported_material_pairs.add(pair)
+    for material_name, mapping in p3d_materials.items():
+        expected_pair = (mapping["texture"].lower(), mapping["rvmat"].lower())
+        if expected_pair not in imported_material_pairs:
+            raise RuntimeError(
+                "P3D material assignment did not survive export/re-import for source material: "
+                + material_name
+            )
+        material_assignments_round_trip.append({
+            "material_name": material_name,
+            "texture": mapping["texture"],
+            "rvmat": mapping["rvmat"],
+            "validated": True,
+        })
+
 imported_geometry = next(
     (obj for obj in imported_lods if str(obj.a3ob_properties_object.lod) == "6"),
     None,
@@ -590,6 +622,7 @@ metadata = {
     ),
     "generated_visual_lods": generated_visual_lods,
     "p3d_material_assignments": material_assignments,
+    "p3d_material_assignments_round_trip": material_assignments_round_trip,
     "generated_geometry_lod": generated_geometry_lod,
     "has_fire_geometry_lod": imported_fire is not None,
     "generated_fire_geometry_lod": generated_fire_geometry,
