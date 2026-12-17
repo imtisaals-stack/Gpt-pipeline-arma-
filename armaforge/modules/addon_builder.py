@@ -78,7 +78,7 @@ def build_pbo(addon_builder_executable: str | Path, source_directory: str | Path
         raise ValueError("Addon source directory must exist and contain config.cpp.")
     normalized_prefix = addon_prefix.replace(chr(92), "/").strip("/")
     if (not normalized_prefix or any(part in {"", ".", ".."} for part in normalized_prefix.split("/"))
-            or ":" in normalized_prefix or any(ch in addon_prefix for ch in ('"', chr(10), chr(13))):
+            or ":" in normalized_prefix or any(ch in addon_prefix for ch in ('"', chr(10), chr(13)))):
         raise ValueError("Addon prefix must be a non-empty relative virtual path without traversal or drive names.")
     if not isinstance(pack_only, bool):
         raise ValueError("pack_only must be a boolean.")
