@@ -45,3 +45,4 @@ def test_exact_xyz_mode_is_embedded_in_export_script(tmp_path):
     assert 'reference_scaling_mode = "exact_xyz"' in script
     assert 'reference_axis_scales = Vector(tuple(target_dimensions[i] / source_dimensions[i] for i in range(3)))' in script
     assert '"independent X/Y/Z fit; source proportions may be distorted"' in script
+    assert "memory_coordinate[i] * reference_axis_scales[i]" in script
