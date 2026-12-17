@@ -91,8 +91,9 @@ def test_optional_shadow_volume_round_trips_as_triangulated_lod(tmp_path):
         timeout=240, generate_shadow_volume=True,
     )
     shadow = result["metadata"]["generated_shadow_volume_lod"]
-    assert shadow["lod"] == "0"
-    assert shadow["resolution"] == 10000
+    assert shadow["lod"] == "4"
+    assert shadow["resolution"] == 0
+    assert shadow["arma_lod_code"] == 10000
     assert shadow["vertex_count"] >= 4
     assert result["metadata"]["has_shadow_volume_lod"] is True
     assert result["metadata"]["round_trip_validated"] is True
@@ -150,7 +151,7 @@ def test_reference_shadow_volume_is_copied_by_resolution_not_lod_enum(tmp_path):
         timeout=240, generate_shadow_volume=True,
     )
     reference = inspect_reference_mlod(BLENDER, reference_path, ADDON_ZIP)
-    assert any(str(item["lod"]) == "0" and int(item["resolution"]) == 10000
+    assert any(str(item["lod"]) == "4" and int(item["resolution"]) == 0
                for item in reference["lods"])
     output = tmp_path / "copied_shadow_volume.p3d"
     result = export_visual_lod(
