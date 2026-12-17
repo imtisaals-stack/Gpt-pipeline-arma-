@@ -41,6 +41,8 @@ for obj in bpy.context.scene.objects:
         all_points.extend(points)
         if str(props.lod) == "0":
             visual_points.extend(points)
+            if visual_origin is None:
+                visual_origin = [float(value) for value in obj.matrix_world.translation]
     else:
         minimum, maximum = None, None
     lods.append({
@@ -74,6 +76,7 @@ with open(__OUTPUT_JSON__, "w", encoding="utf-8") as handle:
         "bounds_min": bounds_min,
         "bounds_max": bounds_max,
         "bounds_center": center,
+        "origin": visual_origin if visual_origin is not None else [0.0, 0.0, 0.0],
         "origin": visual_origin if visual_origin is not None else [0.0, 0.0, 0.0],
         "lod_count": len(lods),
         "lods": sorted(lods, key=lambda item: (item["lod"], item["resolution"])),
