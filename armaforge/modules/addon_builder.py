@@ -93,7 +93,7 @@ def build_pbo(addon_builder_executable: str | Path, source_directory: str | Path
     if not include_file.is_file():
         include_file.write_text(_INCLUDE_PATTERNS, encoding="utf-8")
     command = [str(builder), str(source), str(output), "-clear",
-               f"-prefix={addon_prefix}", f"-project={Path(project_root or source).resolve()}",
+               f"-prefix={addon_prefix.replace('/', chr(92))}", f"-project={Path(project_root or source).resolve()}",
                f"-include={include_file.resolve()}"]
     if temp_directory:
         Path(temp_directory).mkdir(parents=True, exist_ok=True)
