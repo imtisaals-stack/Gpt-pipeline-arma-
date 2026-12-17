@@ -91,6 +91,7 @@ def test_pipeline_runs_optional_p3d_export_when_addon_is_configured(tmp_path, mo
         assert kwargs["geometry_total_mass"] == 12.5
         assert kwargs["generate_fire_geometry"] is True
         assert kwargs["memory_points"] == {"muzzle": [0, 0, 1]}
+        assert kwargs["reference_scaling_mode"] == "exact_xyz"
         return {"status": "exported", "format": "MLOD", "p3d_path": str(destination)}
 
     monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
@@ -101,7 +102,8 @@ def test_pipeline_runs_optional_p3d_export_when_addon_is_configured(tmp_path, mo
     report = pipeline.run_pipeline(model, "blender.exe", output, p3d_addon_zip=addon,
                                     geometry_total_mass=12.5,
                                     generate_fire_geometry=True,
-                                    memory_points={"muzzle": [0, 0, 1]})
+                                    memory_points={"muzzle": [0, 0, 1]},
+                                    reference_scaling_mode="exact_xyz")
     assert report["stages"]["p3d_export"]["format"] == "MLOD"
 
 
