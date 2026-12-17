@@ -27,7 +27,7 @@ if 'FINISHED' not in result:
     raise RuntimeError("MLOD import operator did not finish: " + str(result))
 
 lods = []
-all_points = []
+all_points = []\nvisual_points = []
 for obj in bpy.context.scene.objects:
     if obj.type != "MESH" or not obj.a3ob_properties_object.is_a3_lod:
         continue
@@ -36,7 +36,7 @@ for obj in bpy.context.scene.objects:
     if points:
         minimum = [min(float(point[i]) for point in points) for i in range(3)]
         maximum = [max(float(point[i]) for point in points) for i in range(3)]
-        all_points.extend(points)
+        all_points.extend(points)\n        if str(props.lod) == "0":\n            visual_points.extend(points)
     else:
         minimum, maximum = None, None
     lods.append({
