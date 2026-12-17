@@ -43,6 +43,9 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     window.geometry_mass_edit.setText("12.5")
     window.fire_geometry_check.setChecked(True)
     window.memory_points_edit.setPlainText('{"muzzle":[1,2,3]}')
+    reference_path = tmp_path / "reference.p3d"
+    reference_path.write_bytes(b"MLODtest")
+    window.reference_mlod_edit.setText(str(reference_path))
     saved = {}
     monkeypatch.setattr(Settings, "save", lambda self: saved.setdefault("settings", self) and tmp_path / "settings.json")
     monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: QMessageBox.Ok)
@@ -55,6 +58,7 @@ def test_settings_save_action_uses_values_from_ui(app, monkeypatch, tmp_path):
     assert saved["settings"].up_axis == "+Z"
     assert saved["settings"].scale_factor == "0.01"
     assert saved["settings"].p3d_addon_zip == str(tmp_path / "Arma3ObjectBuilder.zip")
+    assert saved["settings"].reference_mlod_path == str(reference_path)
     window.close()
 
 
@@ -104,4 +108,17 @@ def test_invalid_memory_lod_json_is_rejected_before_saving(app, monkeypatch):
     monkeypatch.setattr(Settings, "save", lambda self: (_ for _ in ()).throw(AssertionError("must not save")))
     assert window._save_settings() is False
     assert warnings == ["Invalid Memory LOD JSON"]
+    window.close()
+
+def test_invalid_odol_reference_is_rejected_before_saving(app, monkeypatch, tmp_path):
+    monkeypatch.setattr(Settings, "load", classmethod(lambda cls: Settings()))
+    window = MainWindow()
+    reference = tmp_path / "reference.p3d"
+    reference.write_bytes(b"ODOLtest")
+    window.reference_mlod_edit.setText(str(reference))
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: warnings.append(args[1]))
+    monkeypatch.setattr(Settings, "save", lambda self: (_ for _ in ()).throw(AssertionError("must not save")))
+    assert window._save_settings() is False
+    assert warnings == ["Invalid reference MLOD"]
     window.close()
