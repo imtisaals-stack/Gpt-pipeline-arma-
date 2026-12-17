@@ -41,6 +41,9 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert '"source_up_axis": "+Z"' in script
     assert "basis @ vertex.co" in script
     assert "reference_copy_lods = []" in script
+    assert "imported_masses = [float(vertex[imported_mass_layer]) for vertex in mass_check.verts]" in script
+    assert "not math.isfinite(mass)" in script
+    assert "Copied reference Geometry LOD contains negative vertex mass values." in script
 
 
 def test_export_visual_lod_runs_and_validates_mlod(tmp_path, monkeypatch):
