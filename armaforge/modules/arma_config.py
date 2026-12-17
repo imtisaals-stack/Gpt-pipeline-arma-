@@ -162,7 +162,7 @@ def export_arma_config(output_dir: str | Path, model_name: str,
         phase = _num(item.get("init_phase", 0), f"{source_name}.init_phase")
         source_blocks.append(f"        class {source_name} {{ source = {_q(source_type)}; animPeriod = {period:g}; initPhase = {phase:g}; }};")
     if source_blocks:
-        props.append("        class AnimationSources\\n        {\\n" + "\\n".join(source_blocks) + "\\n        };")
+        props.append("        class AnimationSources" + chr(10) + "        {" + chr(10) + chr(10).join(source_blocks) + chr(10) + "        };")
     config_path = output / "config.cpp"
     config_path.write_text(
         "// Generated starter. Confirm parent class and requiredAddons for the target game/mod.\n"
