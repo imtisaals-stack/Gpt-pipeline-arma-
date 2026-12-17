@@ -45,7 +45,8 @@ class Worker(QObject):
                 geometry_total_mass=float(self.settings.geometry_mass_kg),
                 generate_fire_geometry=self.settings.fire_geometry_enabled == "true",
                 memory_points=json.loads(self.settings.memory_points_json),
-                p3d_addon_zip=self.settings.p3d_addon_zip or None,\n                reference_mlod_path=self.settings.reference_mlod_path or None,
+                p3d_addon_zip=self.settings.p3d_addon_zip or None,
+                reference_mlod_path=self.settings.reference_mlod_path or None,
                 log=self.log.emit,
                 progress=self.progress.emit,
                 cancel_check=self.cancel_event.is_set,
@@ -226,7 +227,8 @@ class MainWindow(QMainWindow):
             p3d_addon_zip=self.p3d_addon_edit.text().strip(),
             geometry_mass_kg=self.geometry_mass_edit.text().strip(),
             fire_geometry_enabled="true" if self.fire_geometry_check.isChecked() else "false",
-            memory_points_json=self.memory_points_edit.toPlainText().strip() or "{}",\n            reference_mlod_path=self.reference_mlod_edit.text().strip(),
+            memory_points_json=self.memory_points_edit.toPlainText().strip() or "{}",
+            reference_mlod_path=self.reference_mlod_edit.text().strip(),
         )
         try:
             scale_value = float(candidate.scale_factor)
