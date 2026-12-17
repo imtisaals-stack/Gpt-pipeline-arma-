@@ -33,9 +33,10 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert "mass_per_vertex = geometry_total_mass / len(bm.verts)" in script
     assert "visual_lod_ratios = [0.5, 0.25]" in script
     assert "lod_props.resolution = int(round(visual_lod_resolutions[lod_index]))" in script
-    assert 'geometry_props.lod = "6"' in script
+    assert 'props.lod = str(lod_type)' in script
     assert 'geometry_props.resolution = 0' in script
-    assert 'name="Component01"' in script
+    assert '"%s%02d" % (component_prefix, index)' in script
+    assert 'bpy.ops.mesh.separate(type="LOOSE")' in script
     assert 'layers.float.new("a3ob_mass")' in script
     assert '"source_forward_axis": "-Y"' in script
     assert '"source_up_axis": "+Z"' in script
