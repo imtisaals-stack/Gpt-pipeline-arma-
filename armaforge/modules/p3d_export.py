@@ -31,7 +31,7 @@ reference_copy_lods = __REFERENCE_COPY_LODS__
 generate_shadow_volume = __GENERATE_SHADOW_VOLUME__
 if reference_template is not None:
     reference_visual_lods = sorted(
-        [item for item in reference_template["lods"] if str(item["lod"]) == "0"],
+        [item for item in reference_template["lods"] if str(item["lod"]) == "0" and float(item["resolution"]) < 10000],
         key=lambda item: float(item["resolution"]),
     )
     if reference_visual_lods:
@@ -193,8 +193,13 @@ if reference_copy_lods:
     if not imported_reference_objects:
         raise RuntimeError("Reference import produced no additional LOD objects.")
     for lod_id in reference_copy_lods:
-        matches = [obj for obj in imported_reference_objects
-                   if str(obj.a3ob_properties_object.lod) == lod_id]
+        if lod_id in {"10000", "10010", "11000", "11010"}:
+            matches = [obj for obj in imported_reference_objects
+                       if str(obj.a3ob_properties_object.lod) == "0"
+                       and int(obj.a3ob_properties_object.resolution) == int(lod_id)]
+        else:
+            matches = [obj for obj in imported_reference_objects
+                       if str(obj.a3ob_properties_object.lod) == lod_id]
         if not matches:
             raise RuntimeError("Requested reference LOD is missing: " + lod_id)
         for reference_object in matches:
@@ -217,7 +222,7 @@ if reference_copy_lods:
 # becomes its own convex component, avoiding one giant hull that fills gaps
 # between separately modeled parts. Connected concave islands still need review.
 def build_component_hulls(source_object, object_name, mesh_name, lod_type,
-                          component_prefix="Component", shrink_factor=1.0):
+                          component_prefix="Component", shrink_factor=1.0, resolution=0):
     result = source_object.copy()
     result.data = source_object.data.copy()
     result.name = object_name
@@ -261,7 +266,7 @@ def build_component_hulls(source_object, object_name, mesh_name, lod_type,
         if component_prefix:
             component = part.vertex_groups.new(name="%s%02d" % (component_prefix, index))
             component.add([vertex.index for vertex in part.data.vertices], 1.0, "REPLACE")
-        if str(lod_type) == "10000":
+        if int(resolution) >= 10000:
             # Shadow Volume meshes must not carry textured material assignments.
             part.data.materials.clear()
             for polygon in part.data.polygons:
@@ -281,7 +286,7 @@ def build_component_hulls(source_object, object_name, mesh_name, lod_type,
     props = result.a3ob_properties_object
     props.is_a3_lod = True
     props.lod = str(lod_type)
-    props.resolution = 0
+    props.resolution = int(resolution)
     return result, len(parts)
 
 
@@ -329,8 +334,8 @@ if generate_fire_geometry:
 shadow_volume = None
 if generate_shadow_volume and "10000" not in reference_copy_lods:
     shadow_volume, _ = build_component_hulls(
-        active, "ShadowVolumeLOD", "ShadowVolumeLODMesh", "10000",
-        component_prefix=None, shrink_factor=0.99
+        active, "ShadowVolumeLOD", "ShadowVolumeLODMesh", "0",
+        component_prefix=None, shrink_factor=0.99, resolution=10000
     )
 
 # Optional Memory LOD: each key is an Arma selection name. Values are one
@@ -398,7 +403,8 @@ if fire_geometry is not None:
 generated_shadow_volume = None
 if shadow_volume is not None:
     generated_shadow_volume = {
-        "lod": "10000",
+        "lod": "0",
+        "resolution": 10000,
         "vertex_count": len(shadow_volume.data.vertices),
         "polygon_count": len(shadow_volume.data.polygons),
         "method": "triangulated, sharp-edged convex hull inset to 99% of source component size",
@@ -455,7 +461,8 @@ imported_fire = next(
     None,
 )
 imported_shadow_volume = next(
-    (obj for obj in imported_lods if str(obj.a3ob_properties_object.lod) == "10000"),
+    (obj for obj in imported_lods if str(obj.a3ob_properties_object.lod) == "0"
+     and int(obj.a3ob_properties_object.resolution) == 10000),
     None,
 )
 if generate_shadow_volume and imported_shadow_volume is None:
@@ -520,7 +527,15 @@ finally:
     mass_check.free()
 
 for copied_lod_id in reference_copy_lods:
-    if not any(str(obj.a3ob_properties_object.lod) == copied_lod_id for obj in imported_lods):
+    if copied_lod_id in {"10000", "10010", "11000", "11010"}:
+        copied_lod_exists = any(
+            str(obj.a3ob_properties_object.lod) == "0"
+            and int(obj.a3ob_properties_object.resolution) == int(copied_lod_id)
+            for obj in imported_lods
+        )
+    else:
+        copied_lod_exists = any(str(obj.a3ob_properties_object.lod) == copied_lod_id for obj in imported_lods)
+    if not copied_lod_exists:
         raise RuntimeError("Copied reference LOD did not survive P3D round-trip: " + copied_lod_id)
 
 metadata = {
