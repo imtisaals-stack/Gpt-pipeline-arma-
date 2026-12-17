@@ -28,6 +28,7 @@ def convert_texture_directory(executable: str | Path, input_directory: str | Pat
         relative_parent = item.parent.relative_to(source) if recursive else Path()
         destination = output / relative_parent / (item.stem + extension)
         destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.unlink(missing_ok=True)
         command = [str(tool), "--convert", "--input", str(item),
                    "--output", str(destination), "--format", "Auto"]
         if log:
@@ -38,14 +39,16 @@ def convert_texture_directory(executable: str | Path, input_directory: str | Pat
         except subprocess.TimeoutExpired:
             failures.append({"input": str(item), "error": f"Timed out after {timeout} seconds"})
             continue
-        if result.returncode != 0 or not destination.is_file():
+        if not destination.is_file() or destination.stat().st_size == 0:
             failures.append({
                 "input": str(item), "return_code": result.returncode,
                 "stdout": result.stdout[-2000:], "stderr": result.stderr[-2000:],
                 "error": "Converter failed or did not create the output file."
             })
             continue
-        converted.append({"input": str(item), "output": str(destination)})
+        converted.append({"input": str(item), "output": str(destination),
+                          "process_return_code": result.returncode,
+                          "return_code_warning": result.returncode != 0})
     if failures:
         raise RuntimeError(f"Texture conversion failed for {len(failures)} of {len(files)} files: {failures[0]}")
     return {"status": "converted", "count": len(converted), "files": converted,
