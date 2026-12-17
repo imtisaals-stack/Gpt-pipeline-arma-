@@ -28,6 +28,7 @@ memory_points = __MEMORY_POINTS__
 reference_template = __REFERENCE_TEMPLATE__
 reference_scaling_mode = __REFERENCE_SCALING_MODE__
 reference_copy_lods = __REFERENCE_COPY_LODS__
+generate_shadow_volume = __GENERATE_SHADOW_VOLUME__
 if reference_template is not None:
     reference_visual_lods = sorted(
         [item for item in reference_template["lods"] if str(item["lod"]) == "0"],
@@ -323,6 +324,15 @@ if generate_fire_geometry:
         active, "FireGeometryLOD", "FireGeometryLODMesh", "15"
     )
 
+# Optional Shadow Volume: Arma 3 uses resolution 10000 for ShadowVolume 0.
+# A slightly inset, triangulated convex hull is a conservative starting point.
+shadow_volume = None
+if generate_shadow_volume and "10000" not in reference_copy_lods:
+    shadow_volume, _ = build_component_hulls(
+        active, "ShadowVolumeLOD", "ShadowVolumeLODMesh", "10000",
+        component_prefix=None, shrink_factor=0.99
+    )
+
 # Optional Memory LOD: each key is an Arma selection name. Values are one
 # coordinate [x,y,z] or a list of coordinates for axes / multi-point markers.
 memory_object = None
@@ -385,6 +395,14 @@ if fire_geometry is not None:
         "component_selections": ["Component%02d" % (index + 1) for index in range(fire_component_count)],
         "method": "convex hull per disconnected source mesh island",
     }
+generated_shadow_volume = None
+if shadow_volume is not None:
+    generated_shadow_volume = {
+        "lod": "10000",
+        "vertex_count": len(shadow_volume.data.vertices),
+        "polygon_count": len(shadow_volume.data.polygons),
+        "method": "triangulated, sharp-edged convex hull inset to 99% of source component size",
+    }
 generated_memory_lod = None
 if memory_object is not None:
     generated_memory_lod = {
@@ -436,6 +454,19 @@ imported_fire = next(
     (obj for obj in imported_lods if str(obj.a3ob_properties_object.lod) == "15"),
     None,
 )
+imported_shadow_volume = next(
+    (obj for obj in imported_lods if str(obj.a3ob_properties_object.lod) == "10000"),
+    None,
+)
+if generate_shadow_volume and imported_shadow_volume is None:
+    raise RuntimeError("Shadow Volume LOD is missing after P3D re-import.")
+if imported_shadow_volume is not None:
+    if not imported_shadow_volume.data.polygons:
+        raise RuntimeError("Shadow Volume LOD has no faces after P3D re-import.")
+    if any(len(polygon.vertices) != 3 for polygon in imported_shadow_volume.data.polygons):
+        raise RuntimeError("Shadow Volume LOD is not triangulated after P3D re-import.")
+    if len(imported_shadow_volume.data.materials):
+        raise RuntimeError("Shadow Volume LOD unexpectedly contains material slots.")
 if (generate_fire_geometry or "15" in reference_copy_lods) and imported_fire is None:
     raise RuntimeError("Fire Geometry LOD is missing after P3D re-import.")
 if imported_fire is not None and not any(
@@ -511,6 +542,8 @@ metadata = {
     "generated_geometry_lod": generated_geometry_lod,
     "has_fire_geometry_lod": imported_fire is not None,
     "generated_fire_geometry_lod": generated_fire_geometry,
+    "has_shadow_volume_lod": imported_shadow_volume is not None,
+    "generated_shadow_volume_lod": generated_shadow_volume,
     "has_memory_lod": imported_memory is not None,
     "generated_memory_lod": generated_memory_lod,
     "source_model": model_path,
@@ -533,9 +566,9 @@ metadata = {
     },
     "round_trip_validated": True,
     "limitations": [
-        "Visual LOD only",
         "Geometry LOD is a convex-hull collision proxy; review scale and collision fit",
-        "Fire Geometry, when enabled, is a single convex-hull proxy and needs manual hitbox refinement",
+        "Fire Geometry, when enabled, uses one convex hull per disconnected source mesh island; connected concavities still need manual hitbox refinement",
+        "Generated Shadow Volume is a conservative inset convex hull; verify shadow silhouette and LOD linkage in Object Builder and in-game",
         "Memory LOD points are user-supplied coordinates; placement and selection names need model-specific review",
         "No binarization to ODOL",
         "Imported materials may still need Arma texture and RVMAT configuration",
@@ -555,7 +588,8 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
                  memory_points: dict | None = None,
                  reference_template: dict | None = None,
                  reference_scaling_mode: str = "uniform",
-                 reference_copy_lods: tuple[str, ...] = ()) -> str:
+                 reference_copy_lods: tuple[str, ...] = (),
+                 generate_shadow_volume: bool = False) -> str:
     return (P3D_EXPORT_SCRIPT
             .replace("__MODEL_PATH__", json.dumps(str(model.resolve())))
             .replace("__OUTPUT_PATH__", json.dumps(str(output.resolve())))
@@ -569,6 +603,7 @@ def _make_script(model: Path, output: Path, addon_zip: Path,
             .replace("__REFERENCE_TEMPLATE__", "None" if reference_template is None else json.dumps(reference_template))
             .replace("__REFERENCE_SCALING_MODE__", json.dumps(reference_scaling_mode))
             .replace("__REFERENCE_COPY_LODS__", json.dumps(list(reference_copy_lods)))
+            .replace("__GENERATE_SHADOW_VOLUME__", repr(bool(generate_shadow_volume)))
             .replace("__BASIS_MATRIX__", json.dumps(basis))
             .replace("__FORWARD_AXIS__", json.dumps(forward_axis))
             .replace("__UP_AXIS__", json.dumps(up_axis)))
@@ -584,7 +619,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
                       memory_points: dict | None = None,
                       reference_template: dict | None = None,
                       reference_scaling_mode: str = "uniform",
-                      reference_copy_lods: tuple[str, ...] = ()) -> dict:
+                      reference_copy_lods: tuple[str, ...] = (),
+                      generate_shadow_volume: bool = False) -> dict:
     blender, model, output, addon = (
         Path(blender_executable), Path(model_path), Path(output_p3d), Path(addon_zip)
     )
@@ -602,7 +638,7 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
         raise ValueError("Scale must be a finite positive number.")
     if reference_scaling_mode not in {"uniform", "exact_xyz"}:
         raise ValueError("Reference scaling mode must be 'uniform' or 'exact_xyz'.")
-    supported_reference_lods = {"2", "3", "4", "6", "9", "15", "16", "32"}
+    supported_reference_lods = {"2", "3", "4", "6", "9", "15", "16", "32", "10000", "10010", "11000", "11010"}
     if not isinstance(reference_copy_lods, (list, tuple)) or any(str(x) not in supported_reference_lods for x in reference_copy_lods):
         raise ValueError("Reference LOD copy selection contains an unsupported LOD type.")
     reference_copy_lods = tuple(dict.fromkeys(str(x) for x in reference_copy_lods))
@@ -618,6 +654,8 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
 
     if not isinstance(generate_fire_geometry, bool):
         raise ValueError("Fire Geometry generation flag must be a boolean.")
+    if not isinstance(generate_shadow_volume, bool):
+        raise ValueError("Shadow Volume generation flag must be a boolean.")
     normalized_memory_points = {}
     if memory_points is not None:
         if not isinstance(memory_points, dict):
@@ -661,7 +699,7 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
             _make_script(model, output, addon, basis, scale, forward_axis, up_axis,
                          tuple(ratios), geometry_total_mass,
                          generate_fire_geometry, normalized_memory_points, reference_template,
-                         reference_scaling_mode, reference_copy_lods),
+                         reference_scaling_mode, reference_copy_lods, generate_shadow_volume),
             encoding="utf-8",
         )
         command = [
