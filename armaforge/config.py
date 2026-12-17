@@ -36,6 +36,13 @@ class Settings:
     texture_input_directory: str = ""
     texture_conversion_enabled: str = "false"
     texture_conversion_recursive: str = "false"
+    pbo_build_enabled: str = "false"
+    addon_builder_executable: str = ""
+    addon_prefix: str = "armaforge/addon"
+    addon_project_root: str = ""
+    binarize_executable: str = ""
+    addon_signing_key: str = ""
+    addon_pack_only: str = "false"
 
     @classmethod
     def load(cls) -> "Settings":
@@ -53,6 +60,8 @@ class Settings:
             if values["fire_geometry_enabled"] not in {"true", "false"}:
                 return cls()
             if values["texture_conversion_enabled"] not in {"true", "false"} or values["texture_conversion_recursive"] not in {"true", "false"}:
+                return cls()
+            if values["pbo_build_enabled"] not in {"true", "false"} or values["addon_pack_only"] not in {"true", "false"}:
                 return cls()
             if values["reference_scaling_mode"] not in {"uniform", "exact_xyz"}:
                 return cls()
