@@ -7,7 +7,7 @@ from typing import Callable
 
 from armaforge.modules.arma_export import export_arma_starters
 from armaforge.modules.blender_stage import extract_mesh
-from armaforge.modules.p3d_export import export_visual_lod
+from armaforge.modules.p3d_export import export_visual_lod\nfrom armaforge.modules.reference_template import inspect_reference_mlod
 from armaforge.modules.segmentation import build_coordinate_frame, run_segmentation
 
 
@@ -32,7 +32,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  p3d_addon_zip: str | Path | None = None,
                  geometry_total_mass: float = 1.0,
                  generate_fire_geometry: bool = False,
-                 memory_points: dict | None = None,
+                 memory_points: dict | None = None,\n                 reference_mlod_path: str | Path | None = None,
                  log: Callable[[str], None] | None = None,
                  progress: Callable[[int], None] | None = None,
                  cancel_check: Callable[[], bool] | None = None) -> dict:
