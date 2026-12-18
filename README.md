@@ -4,28 +4,18 @@
 
 This branch targets the Windows 8.1 desktop build and Blender 2.79b specifically. Blender 2.79b is used as an external executable; the desktop application itself uses 64-bit Python 3.9 and PySide2 on Windows 8.1.
 
-**Verified scope is deliberately limited until the legacy Arma exporter is integrated:**
-- OBJ and FBX import in Blender 2.79b and extraction of world-space mesh vertices/normals.
-- The desktop GUI, segmentation, configuration generation and non-P3D pipeline stages use the Windows 8.1 / Python 3.9 build.
-- Real Blender 2.79b OBJ/FBX integration tests run in GitHub Actions.
-
-**Not yet supported on Blender 2.79b:** the current P3D exporter and reference-MLOD importer use Arma 3 Object Builder APIs. The official Arma 3 Object Builder add-on declares Blender 2.90 as its minimum supported version. This branch now fails early with a clear diagnostic instead of attempting an incompatible add-on install. A separate adapter for legacy ArmAToolbox (Blender 2.7x) and its O2Script workflow is required before P3D export or reference-MLOD parsing can be claimed to work. This is a real feature gap, not a tested feature.
-
-The legacy ArmAToolbox 2.7x add-on uses the `armatoolbox.export` / `armatoolbox.import` operators and delegates final P3D processing to O2Script. It is not API-compatible with the current Arma 3 Object Builder integration, which relies on `Arma3ObjectBuilder`, `a3ob_properties_object`, and `a3ob_properties_material`.
+**Target workflow:** OBJ/FBX import and mesh extraction in Blender 2.79b, coordinate-aware segmentation, legacy ArmAToolbox/O2Script P3D export, and generation of editable config/material source files. The Blender 2.79b exporter supports Visual and convex-hull Geometry LODs only; it does not support reference-MLOD fitting/copying or specialized LOD generation. GitHub Actions includes real Blender 2.79b OBJ/FBX runtime coverage; successful CI does not replace inspecting an exported P3D in Object Builder.
 
 
 Windows desktop workbench for a staged Arma 3 asset-preparation workflow.
 
 ## Current scope
 - PySide6 Essentials desktop GUI with Workbench and External Tools settings.
-- Persistent, user-configurable Blender executable, output paths, model forward/up axes, unit scale factor, Geometry LOD total mass, modern A3OB ZIP, legacy ArmAToolbox 2.7x ZIP, O2Script.exe, and optional reference MLOD P3D.
+- Persistent, user-configurable Blender executable, output paths, model forward/up axes, unit scale factor, Geometry LOD total mass, legacy ArmAToolbox 2.7x ZIP and O2Script.exe. No modern Object Builder add-on ZIP, Addon Builder, Binarize.exe or signing key is requested.
 - Blender background import of OBJ/FBX and world-space vertex/normal extraction.
 - Blender-to-application mesh transfer uses a compact binary interchange file; NumPy is required only by the main application, not Blender's bundled Python.
 - Output NPZ validation, subprocess timeout/error handling, and pipeline failure reports.
 - Coordinate-frame-aware spatial region labels, with optional PyTorch checkpoint support; axis mapping and scale are configurable in the UI.
-- Optional reference MLOD inspection through Arma 3 Object Builder: extracts Visual LOD dimensions, bounding box, pivot origin, LOD inventory/resolutions, per-LOD bounds and named selections; the exporter can scale the source model either uniformly to the reference largest dimension or independently along X/Y/Z to match all three reference dimensions, align its pivot to the reference Visual LOD origin, and approximate the reference Visual LOD count/resolutions from its inventory.
-- Optional Arma 3 Object Builder integration that exports an editable MLOD P3D with generated Visual-resolution LODs, multi-component Geometry and Fire Geometry hulls for disconnected source islands, per-vertex Geometry mass, and an optional triangulated Shadow Volume LOD (Shadow enum 4, resolution 0 / Arma signature 10000); it re-imports the P3D and verifies LOD structure and Geometry mass.
-- Optional Arma 3 Object Builder integration that exports an editable MLOD P3D with Visual LODs derived from the source model or reference Visual LOD inventory, plus generated or selectively copied specialized LODs; it re-imports the P3D to validate supported LOD round trips.
 - JSON region-centroid reference data, segmentation metadata, configurable config.cpp/model.cfg generation, RVMAT templates, and explicit Blender material-name to Arma PAA/RVMAT assignment with P3D round-trip checks.
 - Stage-milestone progress reporting, safe-boundary cancellation, and a single-file Windows EXE build with a startup smoke test.
 - Unit tests, mocked integration tests, GUI construction tests, and real Blender OBJ/FBX and MLOD P3D integration tests, including Visual and Geometry LOD round-trip checks.
@@ -43,7 +33,7 @@ The default segmentation is heuristic, not trained AI or semantic weapon-part re
 
 Blender is an external dependency and must be installed separately. Its executable path is configurable in the application and can be left blank until you configure it.
 
-For Blender 2.90+, the P3D exporter uses the third-party **Arma 3 Object Builder** Blender add-on (GPL-3.0), configured under **External Tools → Arma 3 Object Builder ZIP**. For Blender 2.79b, configure the legacy **ArmAToolbox Blender 2.7x ZIP** from the [blender27x branch](https://github.com/AlwarrenSidh/ArmAToolbox/tree/blender27x) and the full path to **O2Script.exe**. The two legacy fields must both be set. Do not configure the modern A3OB ZIP as the legacy add-on. If neither exporter is configured, the pipeline skips P3D export and still produces the other outputs.
+For this Blender 2.79b branch, configure only the legacy **ArmAToolbox Blender 2.7x ZIP** from the [blender27x branch](https://github.com/AlwarrenSidh/ArmAToolbox/tree/blender27x) and the full path to **O2Script.exe**. Both are required for P3D export. The Arma 3 Object Builder Blender add-on ZIP is not needed.
 ## Install
 ```powershell
 py -3.11 -m venv .venv
@@ -156,15 +146,9 @@ These are editable starter configs, not guaranteed drop-in game classes. Parent 
 The separate [PAA-to-PNG converter](https://github.com/imtisaals-stack/PAA-to-Png) now has a command-line mode in addition to its desktop UI. Build its Windows x64 executable, then configure **PAA converter executable**, **Texture source directory**, and enable **Texture conversion** under External Tools. The pipeline converts `.paa` to `.png` and `.png` to `.paa`, placing results under the project output's `textures` folder. Recursive folder scanning is optional. PNG-to-PAA supports Auto, DXT1, DXT5 and ARGB8888 through the companion converter.
 
 
-## Optional addon staging, binarization and PBO packaging
-Enable **Build and binarize an Arma PBO** and select the installed `AddonBuilder.exe`. The pipeline stages `config.cpp`, `model.cfg`, the exported P3D, RVMAT files, the `$PBOPREFIX$` file and available PAA textures into an addon source folder, then calls Addon Builder in command-line mode. Configure the virtual prefix (default `armaforge/addon`), optional project root, optional Binarize executable override and optional `.biprivatekey` signing key. Binarization is the default; **Pack only** adds `-packonly` and deliberately skips binarization. The resulting PBO is placed under `output/pbo`.
-
-Addon Builder is part of Arma 3 Tools and must be installed separately. This is an external tool integration; the application does not bundle Arma 3 Tools or signing keys. Verify the PBO in the game and inspect Binarize logs before release. The generated starter config may still need asset-specific inheritance, dependencies, texture/material paths and animation-source definitions.
+## PBO packaging and binarization
+This build intentionally does not request `AddonBuilder.exe`, `Binarize.exe`, a PBO project root or a signing key. It exports an editable MLOD P3D and generates config/material source files. You can review, pack and binarize those outputs later using your own Arma 3 Tools workflow. The pipeline does not create a PBO or ODOL.
 
 
-## Reference fit preview
-Select an OBJ/FBX in the Workbench, configure Blender, the Object Builder add-on ZIP and a reference MLOD P3D, then use **Preview reference fit**. The background preview reports source, reference and predicted bounding-box dimensions plus X/Y/Z scale multipliers before the export run. Uniform mode preserves proportions; Exact XYZ matches the three axis-aligned bounds and may distort them. The preview is a bounding-box calculation, not semantic alignment of parts such as muzzle, grip, magazine or barrel.
-
-
-### Selective reference LOD copying
-Under **External Tools → Optional reference MLOD**, enable only the specialized LOD types you want to reuse. Every checkbox defaults OFF. Supported copy types are Geometry (6), Roadway (2), Land Contact (3), Paths (4), Memory (9), Fire Geometry (15), Hitpoints (16), and View Geometry (32). The exporter imports the reference MLOD, duplicates only selected LOD objects (including their vertex groups/named selections), removes temporary imported objects, and validates that selected LOD types survive the output P3D round-trip. Geometry copying requires a valid Component01 and per-vertex mass layer in the reference. Memory LOD copying and user-supplied Memory points are mutually exclusive. Visual LODs are still generated from the source model; reference Visual geometry is not copied.
+## Reference MLOD features
+Reference fitting, reference preview and selective reference LOD copying are not exposed in this Blender 2.79b build because the legacy exporter does not implement them.
