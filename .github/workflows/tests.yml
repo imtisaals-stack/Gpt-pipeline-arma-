@@ -88,7 +88,7 @@ jobs:
       - name: Install Blender 2.79b runtime dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes xz-utils bzip2 libx11-6 libxext6 libxrender1 libxi6 libxfixes3 libxkbcommon0 libxkbcommon-x11-0 libxxf86vm1 libsm6 libice6 libgl1 libegl1 libwayland-client0 libwayland-egl1 libwayland-cursor0 libdecor-0-0
+          sudo apt-get install --yes xz-utils bzip2 libglu1-mesa libx11-6 libxext6 libxrender1 libxi6 libxfixes3 libxkbcommon0 libxkbcommon-x11-0 libxxf86vm1 libsm6 libice6 libgl1 libegl1 libwayland-client0 libwayland-egl1 libwayland-cursor0 libdecor-0-0
           curl --fail --location --silent --show-error https://download.blender.org/release/Blender2.79/blender-2.79b-linux-glibc219-x86_64.tar.bz2 --output /tmp/blender-2.79b.tar.bz2
           tar -xf /tmp/blender-2.79b.tar.bz2 -C "$GITHUB_WORKSPACE"
       - name: Install Python test dependencies
