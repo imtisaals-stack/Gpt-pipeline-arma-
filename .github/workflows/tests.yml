@@ -96,7 +96,7 @@ jobs:
       - name: Run real Blender 2.79b OBJ and FBX integration tests
         env:
           BLENDER_EXECUTABLE: ${{ github.workspace }}/blender-2.79b-linux-glibc219-x86_64/blender
-          ALSOFT_DRIVERS: null
+          ALSOFT_DRIVERS: "null"
         run: python -m pytest -q tests/test_blender_runtime.py
 
   blender-runtime:
