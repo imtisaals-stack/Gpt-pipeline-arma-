@@ -4,7 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from armaforge.modules.reference_template import inspect_reference_mlod
+from armaforge.modules.reference_template import _REFERENCE_PARSE_SCRIPT, inspect_reference_mlod
+
+
+def test_reference_script_rejects_blender_279_before_addon_install():
+    assert "if bpy.app.version < (2, 90, 0):" in _REFERENCE_PARSE_SCRIPT
+    assert "legacy ArmAToolbox/O2Script reference importer adapter is required" in _REFERENCE_PARSE_SCRIPT
 
 
 def _files(tmp_path):
