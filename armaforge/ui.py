@@ -6,11 +6,10 @@ import sys
 from pathlib import Path
 from threading import Event
 
-from PySide6.QtCore import QObject, QThread, Signal
-from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel,
-    QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
-    QPushButton, QTabWidget, QVBoxLayout, QWidget,
+from armaforge.qt_compat import (
+    QObject, QThread, Signal, QApplication, QFileDialog, QCheckBox, QComboBox,
+    QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
+    QPlainTextEdit, QProgressBar, QPushButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from armaforge.config import AXIS_OPTIONS, Settings
