@@ -77,6 +77,27 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  blender-279-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Blender 2.79b runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes xz-utils bzip2 libx11-6 libxext6 libxrender1 libxi6 libxfixes3 libxkbcommon0 libxkbcommon-x11-0 libxxf86vm1 libsm6 libice6 libgl1 libegl1 libwayland-client0 libwayland-egl1 libwayland-cursor0 libdecor-0-0
+          curl --fail --location --silent --show-error https://download.blender.org/release/Blender2.79/blender-2.79b-linux-glibc219-x86_64.tar.bz2 --output /tmp/blender-2.79b.tar.bz2
+          tar -xf /tmp/blender-2.79b.tar.bz2 -C "$GITHUB_WORKSPACE"
+      - name: Install Python test dependencies
+        run: python -m pip install --upgrade numpy pytest
+      - name: Run real Blender 2.79b OBJ and FBX integration tests
+        env:
+          BLENDER_EXECUTABLE: ${{ github.workspace }}/blender-2.79b-linux-glibc219-x86_64/blender
+        run: python -m pytest -q tests/test_blender_runtime.py
+
   blender-runtime:
     runs-on: ubuntu-latest
     timeout-minutes: 20
