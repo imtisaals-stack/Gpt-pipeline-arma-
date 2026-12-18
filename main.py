@@ -7,7 +7,7 @@ from armaforge.ui import MainWindow, main as run_ui
 
 def main() -> int:
     if "--smoke-test" in sys.argv:
-        from PySide6.QtWidgets import QApplication
+        from armaforge.qt_compat import QApplication
 
         app = QApplication([])
         window = MainWindow()
