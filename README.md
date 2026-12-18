@@ -80,6 +80,21 @@ The Workbench progress bar reports stage milestones (not continuous per-frame pr
 GitHub Actions also builds and smoke-tests the Windows EXE. It attempts to publish a short-lived workflow artifact; GitHub account artifact-storage quota can prevent that upload. If no artifact is attached to the run, build locally with the command above.
 
 
+
+## Separate Windows 8.1 compatibility build
+
+The standard build above remains the PySide6 / Qt 6 build for modern Windows. Windows 8.1 is supported through a separate legacy target using **64-bit Python 3.9, PySide2 5.15.2.1 and Qt 5.15.2**. The application selects the installed Qt binding through `armaforge.qt_compat`; the modern build continues to use PySide6.
+
+On a Windows 8.1 machine, install 64-bit Python 3.9, then run:
+
+```bat
+build_windows_win81.bat
+```
+
+This creates `dist\\GPT-Pipeline-Arma-Win81.exe`. The dedicated GitHub Actions job also tests the UI and Python suite under PySide2, builds the EXE, and publishes an artifact named `GPT-Pipeline-Arma-windows81-exe`.
+
+The CI runner itself is a modern Windows host, not Windows 8.1. Qt 5.15.2 is the Windows 8.1-compatible runtime target, but the final EXE still requires a real Windows 8.1 launch test before compatibility can be claimed as fully verified. Python 3.9 and Qt 5.15 are legacy dependencies and should be isolated to this build; do not replace the modern PySide6 requirements.
+
 ## Arma addon configuration generator
 The pipeline generates editable `config.cpp`, `model.cfg`, an RVMAT, and `memory_points.json`. Configure the JSON editor under **External Tools → Arma addon config / model.cfg options**. Supported asset types are `generic`, `static_object`, `vehicle_component`, `weapon`, and `magazine`. The JSON can set `class_name`, `parent_class`, `display_name`, `model_path`, `addon_prefix` (default `armaforge/addon`), `required_addons`, hidden selections/textures/materials (`hiddenSelectionsMaterials[]`), skeleton name/bones, model sections, animation source classes and animation definitions. It can also define `p3d_materials` (exact Blender material name → Arma virtual PAA texture and RVMAT paths) and `rvmat_files` (addon-relative RVMAT destination → local source file). Animation entries support `rotation`, `translation`, and `hide`; selection, source, axis, limits and endpoints must match the actual P3D and game animation sources.
 
