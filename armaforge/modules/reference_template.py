@@ -109,34 +109,6 @@ else:
         })
     exporter_version = list(Arma3ObjectBuilder.bl_info["version"])
 
-lods = []
-all_points = []
-visual_points = []
-visual_origin = None
-for obj in bpy.context.scene.objects:
-    if obj.type != "MESH" or not obj.a3ob_properties_object.is_a3_lod:
-        continue
-    props = obj.a3ob_properties_object
-    points = [obj.matrix_world @ vertex.co for vertex in obj.data.vertices]
-    if points:
-        minimum = [min(float(point[i]) for point in points) for i in range(3)]
-        maximum = [max(float(point[i]) for point in points) for i in range(3)]
-        all_points.extend(points)
-        if str(props.lod) == "0":
-            visual_points.extend(points)
-            if visual_origin is None:
-                visual_origin = [float(value) for value in obj.matrix_world.translation]
-    else:
-        minimum, maximum = None, None
-    lods.append({
-        "lod": str(props.lod),
-        "resolution": float(props.resolution),
-        "vertex_count": len(obj.data.vertices),
-        "polygon_count": len(obj.data.polygons),
-        "selection_names": sorted(group.name for group in obj.vertex_groups),
-        "bounds_min": minimum,
-        "bounds_max": maximum,
-    })
 
 if not lods:
     raise RuntimeError("The supplied P3D contains no importable MLOD LOD objects.")
