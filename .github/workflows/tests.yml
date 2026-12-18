@@ -102,6 +102,32 @@ jobs:
           ALSOFT_DRIVERS: "null"
         run: python -m pytest -q tests/test_blender_runtime.py
 
+  blender-279-windows-runtime:
+    if: github.ref == 'refs/heads/blender-2.79-win81'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download Blender 2.79b for Windows
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "blender-2.79b-windows64.zip"
+          $destination = Join-Path $env:RUNNER_TEMP "blender279"
+          Invoke-WebRequest -Uri "https://download.blender.org/release/Blender2.79/blender-2.79b-windows64.zip" -OutFile $archive
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination -Force
+          $blender = Get-ChildItem -Path $destination -Filter "blender.exe" -Recurse | Select-Object -First 1
+          if (-not $blender) { throw "Blender 2.79b blender.exe was not found in the downloaded archive." }
+          "BLENDER_EXECUTABLE=$($blender.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Install Python test dependencies
+        run: python -m pip install --upgrade numpy pytest
+      - name: Run real Blender 2.79b Windows OBJ and FBX integration tests
+        env:
+          ALSOFT_DRIVERS: "null"
+        run: python -m pytest -q tests/test_blender_runtime.py
+
   blender-runtime:
     if: github.ref != 'refs/heads/blender-2.79-win81'
     runs-on: ubuntu-latest
