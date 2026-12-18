@@ -132,7 +132,7 @@ def inspect_reference_mlod(blender_executable: str | Path,
                   .replace("__REFERENCE_PATH__", json.dumps(str(reference.resolve())))
                   .replace("__OUTPUT_JSON__", json.dumps(str(output_json.resolve()))))
         script_path.write_text(script, encoding="utf-8")
-        command = [str(blender), "--background", "--factory-startup",
+        command = [str(blender), "--background", "--factory-startup", "-noaudio",
                    "--python-exit-code", "1", "--python", str(script_path)]
         try:
             completed = subprocess.run(command, capture_output=True, text=True,
