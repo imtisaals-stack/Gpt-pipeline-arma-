@@ -45,7 +45,7 @@ if legacy_blender:
             minimum = [min(float(point[i]) for point in points) for i in range(3)]
             maximum = [max(float(point[i]) for point in points) for i in range(3)]
             all_points.extend(points)
-            if lod_value == "0.0" or lod_value == "0":
+            if lod_value in {"-1.0", "0.0", "0"}:
                 visual_points.extend(points)
                 if visual_origin is None:
                     visual_origin = [float(value) for value in obj.matrix_world.translation]
