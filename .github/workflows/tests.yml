@@ -63,12 +63,22 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           python -c "from armaforge.qt_compat import QT_BINDING; assert QT_BINDING == 'PySide2', QT_BINDING; from armaforge.ui import MainWindow; from PySide2.QtWidgets import QApplication; app=QApplication([]); window=MainWindow(); window.close(); print('PySide2 / Qt 5 UI import OK')"
-      - name: Compile source and run test suite on Python 3.9 / PySide2
+      - name: Compile source on Python 3.9 / PySide2
+        shell: pwsh
+        run: |
+          python -m compileall -f armaforge main.py tests
+          $compileExit = $LASTEXITCODE
+          Write-Host "compileall exit code: $compileExit"
+          if ($compileExit -ne 0) { exit $compileExit }
+      - name: Run test suite on Python 3.9 / PySide2
+        shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          python -m compileall -q armaforge main.py tests
           python -m pytest -q
+          $testExit = $LASTEXITCODE
+          Write-Host "pytest exit code: $testExit"
+          exit $testExit
       - name: Build and smoke-test Windows 8.1 EXE
         run: .\\build_windows_win81.bat
       - name: Upload Windows 8.1 EXE artifact
