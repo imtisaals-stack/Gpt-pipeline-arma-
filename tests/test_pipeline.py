@@ -103,6 +103,36 @@ def test_pipeline_routes_blender_279_to_legacy_exporter(tmp_path, monkeypatch):
     assert report["stages"]["p3d_export"]["status"] == "exported_with_limitations"
 
 
+def test_pipeline_skips_unsupported_reference_features_on_blender_279(tmp_path, monkeypatch):
+    model = tmp_path / "weapon.obj"
+    model.write_text("o weapon\\n", encoding="utf-8")
+    legacy_zip = tmp_path / "ArmAToolbox.zip"
+    o2 = tmp_path / "O2Script.exe"
+    reference = tmp_path / "reference.p3d"
+    legacy_zip.touch()
+    o2.touch()
+    reference.touch()
+    output = tmp_path / "output"
+    monkeypatch.setattr(pipeline, "_detect_blender_version", lambda _: (2, 79, 7))
+    monkeypatch.setattr(pipeline, "extract_mesh", lambda *a, **k: {"npz_path": "mesh.npz"})
+    monkeypatch.setattr(pipeline, "run_segmentation", lambda *a, **k: {"memory_points": {}})
+    calls = {}
+    def fake_legacy(*args, **kwargs):
+        calls["legacy"] = True
+        return {"status": "exported_with_limitations", "metadata": {"limitations": []}}
+    monkeypatch.setattr(pipeline, "export_legacy_p3d", fake_legacy)
+    monkeypatch.setattr(pipeline, "export_arma_config", lambda *a, **k: {})
+    report = pipeline.run_pipeline(
+        model, "blender.exe", output,
+        legacy_armatoolbox_zip=legacy_zip, o2script_executable=o2,
+        reference_mlod_path=reference, reference_copy_lods=("6", "9"),
+    )
+    assert calls["legacy"] is True
+    assert report["reference_mlod"]["status"] == "skipped_unsupported_on_blender_279"
+    assert report["reference_mlod"]["requested_copy_lods"] == ["6", "9"]
+    assert any("reference was ignored" in item for item in report["limitations"])
+
+
 def test_pipeline_rejects_blender_279_without_legacy_tools_before_mesh_stage(tmp_path, monkeypatch):
     model = tmp_path / "weapon.obj"
     model.write_text("o weapon\n", encoding="utf-8")
