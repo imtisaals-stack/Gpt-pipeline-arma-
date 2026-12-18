@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import re
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
@@ -17,6 +19,31 @@ from armaforge.modules.texture_conversion import convert_texture_directory
 
 class PipelineCancelled(Exception):
     """Raised when cancellation is requested at a safe stage boundary."""
+
+
+def _detect_blender_version(blender_executable: str | Path, timeout: int = 30) -> tuple[int, int, int]:
+    """Read the actual Blender runtime version without loading project scripts."""
+    blender = Path(blender_executable)
+    if not blender.is_file():
+        raise FileNotFoundError(f"Blender executable not found: {blender}")
+    expression = 'import bpy; print("ARMAFORGE_BLENDER_VERSION=%d.%d.%d" % bpy.app.version)'
+    command = [str(blender), "--background", "--factory-startup", "-noaudio",
+               "--python-expr", expression]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True,
+                                timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"Blender version detection timed out after {timeout} seconds.") from exc
+    except OSError as exc:
+        raise RuntimeError(f"Could not start Blender for version detection: {exc}") from exc
+    diagnostics = (result.stdout or "") + "\n" + (result.stderr or "")
+    match = re.search(r"ARMAFORGE_BLENDER_VERSION=(\d+)\.(\d+)\.(\d+)", diagnostics)
+    if result.returncode != 0 or match is None:
+        raise RuntimeError(
+            "Could not determine the Blender version. Blender exited with code "
+            f"{result.returncode}. Output: {diagnostics[-4000:]}"
+        )
+    return tuple(int(value) for value in match.groups())
 
 
 def _write_report(path: Path, report: dict) -> None:
@@ -102,6 +129,26 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
             )
 
     try:
+        blender_version = None
+        if p3d_addon_zip or legacy_armatoolbox_zip or o2script_executable:
+            blender_version = _detect_blender_version(blender_executable)
+            report["blender_version"] = ".".join(str(part) for part in blender_version)
+            is_legacy_blender = blender_version < (2, 80, 0)
+            if is_legacy_blender and not (legacy_armatoolbox_zip and o2script_executable):
+                raise ValueError(
+                    f"Blender {report['blender_version']} is a Blender 2.7x runtime. "
+                    "The modern Arma 3 Object Builder exporter is incompatible. "
+                    "Configure BOTH 'ArmAToolbox Blender 2.7x ZIP' and 'O2Script.exe' "
+                    "under External Tools; the modern Object Builder ZIP alone cannot export P3D."
+                )
+            if not is_legacy_blender and (legacy_armatoolbox_zip or o2script_executable):
+                raise ValueError(
+                    f"Blender {report['blender_version']} is not a Blender 2.7x runtime. "
+                    "The ArmAToolbox legacy exporter is only for Blender 2.7x. "
+                    "Clear the legacy paths and configure the modern Object Builder add-on ZIP."
+                )
+        else:
+            is_legacy_blender = False
         set_progress(0)
         check_cancelled()
         emit("1/6: Blender import and mesh extraction")
@@ -122,7 +169,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         config_options_for_export = dict(arma_config_options or {})
         config_options_for_export["addon_prefix"] = addon_prefix
 
-        if legacy_armatoolbox_zip or o2script_executable:
+        if is_legacy_blender:
             if not legacy_armatoolbox_zip or not o2script_executable:
                 raise ValueError("Blender 2.79b legacy export requires both the ArmAToolbox 2.7x ZIP and O2Script.exe paths.")
             if reference_mlod_path or reference_copy_lods:
@@ -137,6 +184,11 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                 geometry_total_mass=geometry_total_mass)
             report["limitations"].extend(report["stages"]["p3d_export"]["metadata"].get("limitations", []))
         elif p3d_addon_zip:
+            if blender_version is not None and blender_version < (2, 90, 0):
+                raise ValueError(
+                    f"Blender {report['blender_version']} cannot run the modern A3OB exporter "
+                    "(requires Blender 2.90 or newer). Configure the Blender 2.7x ArmAToolbox ZIP and O2Script.exe."
+                )
             reference_template = None
             if reference_mlod_path:
                 emit("3/6: Inspecting reference MLOD template")
