@@ -1,5 +1,19 @@
 # GPT Pipeline Arma
 
+## Blender 2.79b compatibility branch
+
+This branch targets the Windows 8.1 desktop build and Blender 2.79b specifically. Blender 2.79b is used as an external executable; the desktop application itself uses 64-bit Python 3.9 and PySide2 on Windows 8.1.
+
+**Verified scope is deliberately limited until the legacy Arma exporter is integrated:**
+- OBJ and FBX import in Blender 2.79b and extraction of world-space mesh vertices/normals.
+- The desktop GUI, segmentation, configuration generation and non-P3D pipeline stages use the Windows 8.1 / Python 3.9 build.
+- Real Blender 2.79b OBJ/FBX integration tests run in GitHub Actions.
+
+**Not yet supported on Blender 2.79b:** the current P3D exporter and reference-MLOD importer use Arma 3 Object Builder APIs. The official Arma 3 Object Builder add-on declares Blender 2.90 as its minimum supported version. This branch now fails early with a clear diagnostic instead of attempting an incompatible add-on install. A separate adapter for legacy ArmAToolbox (Blender 2.7x) and its O2Script workflow is required before P3D export or reference-MLOD parsing can be claimed to work. This is a real feature gap, not a tested feature.
+
+The legacy ArmAToolbox 2.7x add-on uses the `armatoolbox.export` / `armatoolbox.import` operators and delegates final P3D processing to O2Script. It is not API-compatible with the current Arma 3 Object Builder integration, which relies on `Arma3ObjectBuilder`, `a3ob_properties_object`, and `a3ob_properties_material`.
+
+
 Windows desktop workbench for a staged Arma 3 asset-preparation workflow.
 
 ## Current scope
