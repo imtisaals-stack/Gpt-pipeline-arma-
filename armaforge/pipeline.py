@@ -173,7 +173,18 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
             if not legacy_armatoolbox_zip or not o2script_executable:
                 raise ValueError("Blender 2.79b legacy export requires both the ArmAToolbox 2.7x ZIP and O2Script.exe paths.")
             if reference_mlod_path or reference_copy_lods:
-                raise ValueError("Reference MLOD fitting/copying is not yet implemented in the Blender 2.79b legacy exporter.")
+                skipped_reference = (
+                    "Reference MLOD fitting/copying was requested but is unsupported by the Blender 2.79b "
+                    "ArmAToolbox exporter; the reference was ignored and the source model will be exported "
+                    "using the configured scale and axis settings. No reference LODs are copied."
+                )
+                report["limitations"].append(skipped_reference)
+                report["reference_mlod"] = {
+                    "status": "skipped_unsupported_on_blender_279",
+                    "path": str(reference_mlod_path) if reference_mlod_path else None,
+                    "requested_copy_lods": list(reference_copy_lods),
+                }
+                emit("WARNING: " + skipped_reference)
             if generate_fire_geometry or generate_shadow_volume or memory_points:
                 raise ValueError("The Blender 2.79b legacy exporter currently supports Visual and Geometry LODs only; disable Fire Geometry, Shadow Volume and Memory LOD inputs.")
             emit("3/6: Blender 2.79b ArmAToolbox/O2Script Visual and Geometry LOD export")
