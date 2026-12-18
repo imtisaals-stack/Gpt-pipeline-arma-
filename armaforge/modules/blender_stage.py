@@ -212,9 +212,9 @@ def extract_mesh(blender_executable: str | Path, model_path: str | Path,
         # Blender 2.79 writes some startup warnings to stderr and Python
         # tracebacks to stdout. Keep both streams; selecting stderr first
         # can hide the actual exception and make failures un-debuggable.
-        details = ((result.stdout or "") + "\\n" + (result.stderr or "")).strip()
+        details = ((result.stdout or "") + "\n" + (result.stderr or "")).strip()
         details = details[-10000:] if details else "No Blender diagnostics"
-        raise RuntimeError(f"Blender failed (exit {result.returncode}):\\n{details}")
+        raise RuntimeError(f"Blender failed (exit {result.returncode}):\n{details}")
     try:
         metadata = _convert_blender_raw(raw_output, output, raw_metadata)
         validation = _validate_mesh_archive(output)
