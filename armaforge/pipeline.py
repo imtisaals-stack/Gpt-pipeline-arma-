@@ -34,8 +34,6 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  checkpoint: str | None = None,
                  forward_axis: str = "+Y", up_axis: str = "+Z",
                  p3d_addon_zip: str | Path | None = None,
-                 legacy_armatoolbox_zip: str | Path | None = None,
-                 o2script_executable: str | Path | None = None,
                  geometry_total_mass: float = 1.0,
                  generate_fire_geometry: bool = False,
                  generate_shadow_volume: bool = False,
@@ -57,7 +55,9 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  addon_pack_only: bool = False,
                  log: Callable[[str], None] | None = None,
                  progress: Callable[[int], None] | None = None,
-                 cancel_check: Callable[[], bool] | None = None) -> dict:
+                 cancel_check: Callable[[], bool] | None = None,
+                 legacy_armatoolbox_zip: str | Path | None = None,
+                 o2script_executable: str | Path | None = None) -> dict:
     model, output = Path(model_path), Path(output_directory)
     coordinate_basis = build_coordinate_frame(forward_axis, up_axis)
     if reference_copy_lods and not reference_mlod_path:
