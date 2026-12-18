@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -160,7 +161,7 @@ with open(__OUTPUT_JSON__, "w", encoding="utf-8") as handle:
 def inspect_reference_mlod(blender_executable: str | Path,
                             reference_p3d: str | Path,
                             addon_zip: str | Path,
-                            timeout: int = 300) -> dict:
+                            timeout: int = 300, log=None) -> dict:
     """Import an editable MLOD with Object Builder and extract reusable template metadata."""
     blender, reference, addon = map(Path, (blender_executable, reference_p3d, addon_zip))
     if not blender.is_file():
@@ -188,9 +189,14 @@ def inspect_reference_mlod(blender_executable: str | Path,
         script_path.write_text(script, encoding="utf-8")
         command = [str(blender), "--background", "--factory-startup", "-noaudio",
                    "--python-exit-code", "1", "--python", str(script_path)]
+        if log:
+            log(f"Starting Blender to inspect reference MLOD: {reference.name}")
+        run_options = {"capture_output": True, "text": True,
+                       "timeout": timeout, "check": False}
+        if sys.platform == "win32":
+            run_options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         try:
-            completed = subprocess.run(command, capture_output=True, text=True,
-                                        timeout=timeout, check=False)
+            completed = subprocess.run(command, **run_options)
         except subprocess.TimeoutExpired as exc:
             raise TimeoutError(f"Reference MLOD inspection exceeded {timeout} seconds.") from exc
         except OSError as exc:
