@@ -14,10 +14,13 @@ import bpy
 import bmesh
 import json
 import math
+import sys
+import traceback
 from mathutils import Matrix, Vector
 
 model_path = __MODEL_PATH__
 output_path = __OUTPUT_PATH__
+error_path = output_path + ".error.txt"
 addon_zip = __ADDON_ZIP__
 scale_factor = __SCALE_FACTOR__
 visual_lod_ratios = __VISUAL_LOD_RATIOS__
@@ -30,6 +33,16 @@ reference_scaling_mode = __REFERENCE_SCALING_MODE__
 reference_copy_lods = __REFERENCE_COPY_LODS__
 generate_shadow_volume = __GENERATE_SHADOW_VOLUME__
 p3d_materials = __P3D_MATERIALS__
+
+def _armaforge_exception_hook(exc_type, exc_value, exc_tb):
+    try:
+        with open(error_path, "w") as handle:
+            traceback.print_exception(exc_type, exc_value, exc_tb, file=handle)
+    except Exception:
+        pass
+    sys.__excepthook__(exc_type, exc_value, exc_tb)
+
+sys.excepthook = _armaforge_exception_hook
 if reference_template is not None:
     reference_visual_lods = sorted(
         [item for item in reference_template["lods"] if str(item["lod"]) == "0" and float(item["resolution"]) < 10000],
@@ -809,8 +822,10 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
     basis = build_coordinate_frame(forward_axis, up_axis).tolist()
     output.parent.mkdir(parents=True, exist_ok=True)
     metadata_path = Path(str(output) + ".meta.json")
+    error_path = Path(str(output) + ".error.txt")
     output.unlink(missing_ok=True)
     metadata_path.unlink(missing_ok=True)
+    error_path.unlink(missing_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="gpt_pipeline_p3d_") as temp:
         script = Path(temp) / "export_visual_lod.py"
@@ -842,8 +857,11 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
 
     diagnostics = ((result.stderr or "") + "\n" + (result.stdout or ""))[-10000:]
     if result.returncode:
+        error_path = Path(str(output) + ".error.txt")
+        traceback_text = error_path.read_text(encoding="utf-8", errors="replace") if error_path.is_file() else ""
+        detail = traceback_text or diagnostics
         raise RuntimeError(
-            f"Blender P3D export failed (exit {result.returncode}):\n{diagnostics}"
+            f"Blender P3D export failed (exit {result.returncode}):\n{detail[-12000:]}"
         )
     if not output.is_file() or output.stat().st_size < 8:
         raise RuntimeError(
