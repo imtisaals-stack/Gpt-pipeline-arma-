@@ -74,6 +74,64 @@ def test_pipeline_rejects_invalid_axes_before_blender(tmp_path, monkeypatch):
 
 
 
+def test_pipeline_routes_blender_279_to_legacy_exporter(tmp_path, monkeypatch):
+    model = tmp_path / "weapon.obj"
+    model.write_text("o weapon\n", encoding="utf-8")
+    legacy_zip = tmp_path / "ArmAToolbox.zip"
+    o2 = tmp_path / "O2Script.exe"
+    legacy_zip.touch()
+    o2.touch()
+    output = tmp_path / "output"
+    monkeypatch.setattr(pipeline, "_detect_blender_version", lambda _: (2, 79, 7))
+    monkeypatch.setattr(pipeline, "extract_mesh", lambda *a, **k: {"npz_path": "mesh.npz"})
+    monkeypatch.setattr(pipeline, "run_segmentation", lambda *a, **k: {"memory_points": {}})
+    called = {}
+    def fake_legacy(*args, **kwargs):
+        called["legacy"] = True
+        return {"status": "exported_with_limitations", "metadata": {"limitations": []}}
+    def unexpected_modern(*args, **kwargs):
+        raise AssertionError("Blender 2.79 must never invoke the modern A3OB exporter.")
+    monkeypatch.setattr(pipeline, "export_legacy_p3d", fake_legacy)
+    monkeypatch.setattr(pipeline, "export_visual_lod", unexpected_modern)
+    monkeypatch.setattr(pipeline, "export_arma_config", lambda *a, **k: {})
+    report = pipeline.run_pipeline(
+        model, "blender.exe", output, legacy_armatoolbox_zip=legacy_zip,
+        o2script_executable=o2, p3d_addon_zip=tmp_path / "ModernA3OB.zip",
+    )
+    assert called["legacy"] is True
+    assert report["blender_version"] == "2.79.7"
+    assert report["stages"]["p3d_export"]["status"] == "exported_with_limitations"
+
+
+def test_pipeline_rejects_blender_279_without_legacy_tools_before_mesh_stage(tmp_path, monkeypatch):
+    model = tmp_path / "weapon.obj"
+    model.write_text("o weapon\n", encoding="utf-8")
+    addon = tmp_path / "ModernA3OB.zip"
+    addon.touch()
+    monkeypatch.setattr(pipeline, "_detect_blender_version", lambda _: (2, 79, 7))
+    monkeypatch.setattr(
+        pipeline, "extract_mesh",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("Must reject before stage 1.")),
+    )
+    with pytest.raises(ValueError, match="Blender 2.7x runtime"):
+        pipeline.run_pipeline(model, "blender.exe", tmp_path / "out", p3d_addon_zip=addon)
+
+
+def test_pipeline_rejects_legacy_addon_on_modern_blender(tmp_path, monkeypatch):
+    model = tmp_path / "weapon.obj"
+    model.write_text("o weapon\n", encoding="utf-8")
+    legacy_zip = tmp_path / "ArmAToolbox.zip"
+    o2 = tmp_path / "O2Script.exe"
+    legacy_zip.touch()
+    o2.touch()
+    monkeypatch.setattr(pipeline, "_detect_blender_version", lambda _: (3, 6, 0))
+    with pytest.raises(ValueError, match="not a Blender 2.7x runtime"):
+        pipeline.run_pipeline(
+            model, "blender.exe", tmp_path / "out",
+            legacy_armatoolbox_zip=legacy_zip, o2script_executable=o2,
+        )
+
+
 def test_pipeline_runs_optional_p3d_export_when_addon_is_configured(tmp_path, monkeypatch):
     model = tmp_path / "weapon.obj"
     model.write_text("o weapon\\n", encoding="utf-8")
@@ -102,6 +160,7 @@ def test_pipeline_runs_optional_p3d_export_when_addon_is_configured(tmp_path, mo
         }
         return {"status": "exported", "format": "MLOD", "p3d_path": str(destination)}
 
+    monkeypatch.setattr(pipeline, "_detect_blender_version", lambda _: (3, 6, 0))
     monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
     monkeypatch.setattr(pipeline, "run_segmentation", fake_segment)
     monkeypatch.setattr(pipeline, "export_visual_lod", fake_p3d)
