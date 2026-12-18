@@ -18,7 +18,7 @@ Windows desktop workbench for a staged Arma 3 asset-preparation workflow.
 
 ## Current scope
 - PySide6 Essentials desktop GUI with Workbench and External Tools settings.
-- Persistent, user-configurable Blender executable, output paths, model forward/up axes, unit scale factor, Geometry LOD total mass, optional P3D exporter ZIP, and optional reference MLOD P3D.
+- Persistent, user-configurable Blender executable, output paths, model forward/up axes, unit scale factor, Geometry LOD total mass, modern A3OB ZIP, legacy ArmAToolbox 2.7x ZIP, O2Script.exe, and optional reference MLOD P3D.
 - Blender background import of OBJ/FBX and world-space vertex/normal extraction.
 - Blender-to-application mesh transfer uses a compact binary interchange file; NumPy is required only by the main application, not Blender's bundled Python.
 - Output NPZ validation, subprocess timeout/error handling, and pipeline failure reports.
@@ -43,7 +43,7 @@ The default segmentation is heuristic, not trained AI or semantic weapon-part re
 
 Blender is an external dependency and must be installed separately. Its executable path is configurable in the application and can be left blank until you configure it.
 
-The P3D exporter uses the third-party **Arma 3 Object Builder** Blender add-on (GPL-3.0), which is not bundled in this repository. Download its ZIP from the [official releases page](https://github.com/MrClock8163/Arma3ObjectBuilder/releases/latest), then select that ZIP under **External Tools → Arma 3 Object Builder ZIP**. If the field is blank, the pipeline skips P3D export and still produces the other outputs.
+For Blender 2.90+, the P3D exporter uses the third-party **Arma 3 Object Builder** Blender add-on (GPL-3.0), configured under **External Tools → Arma 3 Object Builder ZIP**. For Blender 2.79b, configure the legacy **ArmAToolbox Blender 2.7x ZIP** from the [blender27x branch](https://github.com/AlwarrenSidh/ArmAToolbox/tree/blender27x) and the full path to **O2Script.exe**. The two legacy fields must both be set. Do not configure the modern A3OB ZIP as the legacy add-on. If neither exporter is configured, the pipeline skips P3D export and still produces the other outputs.
 ## Install
 ```powershell
 py -3.11 -m venv .venv
@@ -53,7 +53,7 @@ pip install -r requirements-dev.txt
 python main.py
 ```
 
-Choose Blender's executable under **External Tools**, optionally select the Arma 3 Object Builder ZIP, choose an OBJ/FBX, then run the pipeline.
+Choose Blender's executable under **External Tools**, select the exporter appropriate to that Blender version (modern A3OB ZIP, or legacy ArmAToolbox ZIP plus O2Script.exe for Blender 2.79b), choose an OBJ/FBX, then run the pipeline.
 
 ## Checks
 ```powershell
