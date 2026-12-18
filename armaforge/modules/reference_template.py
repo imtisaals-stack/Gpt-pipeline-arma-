@@ -23,7 +23,12 @@ if install_operator is None:
 install_result = install_operator(filepath=addon_zip, overwrite=True)
 if 'FINISHED' not in install_result:
     raise RuntimeError("Could not install Arma 3 Object Builder add-on: " + str(install_result))
-enable_result = bpy.ops.preferences.addon_enable(module="Arma3ObjectBuilder")
+# Blender 2.79 exposes add-on enabling under bpy.ops.wm;
+# newer Blender releases expose it under bpy.ops.preferences.
+enable_operator = getattr(preferences_ops, "addon_enable", None) if preferences_ops else None
+if enable_operator is None:
+    enable_operator = bpy.ops.wm.addon_enable
+enable_result = enable_operator(module="Arma3ObjectBuilder")
 if 'FINISHED' not in enable_result:
     raise RuntimeError("Could not enable Arma 3 Object Builder add-on: " + str(enable_result))
 import Arma3ObjectBuilder
