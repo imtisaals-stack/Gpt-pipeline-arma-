@@ -191,6 +191,8 @@ def inspect_reference_mlod(blender_executable: str | Path,
                    "--python-exit-code", "1", "--python", str(script_path)]
         if log:
             log(f"Starting Blender to inspect reference MLOD: {reference.name}")
+        if log:
+            log(f"Launching Blender 2.79/compatible runtime for reference P3D: {reference.name}")
         run_options = {"capture_output": True, "text": True,
                        "timeout": timeout, "check": False}
         if sys.platform == "win32":
@@ -198,7 +200,13 @@ def inspect_reference_mlod(blender_executable: str | Path,
         try:
             completed = subprocess.run(command, **run_options)
         except subprocess.TimeoutExpired as exc:
-            raise TimeoutError(f"Reference MLOD inspection exceeded {timeout} seconds.") from exc
+            partial = exc.stderr or exc.stdout or ""
+            if isinstance(partial, bytes):
+                partial = partial.decode("utf-8", errors="replace")
+            raise TimeoutError(
+                f"Reference MLOD inspection exceeded {timeout} seconds. "
+                f"Blender output before timeout: {str(partial)[-4000:]}"
+            ) from exc
         except OSError as exc:
             raise RuntimeError(f"Could not start Blender for reference inspection: {exc}") from exc
         diagnostics = ((completed.stderr or "") + "\n" + (completed.stdout or ""))
