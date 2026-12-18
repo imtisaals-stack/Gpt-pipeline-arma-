@@ -51,6 +51,8 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert "imported_masses = [float(vertex[imported_mass_layer]) for vertex in mass_check.verts]" in script
     assert "not math.isfinite(mass)" in script
     assert "import math" in script
+    assert "sys.excepthook = _armaforge_exception_hook" in script
+    assert "traceback.print_exception" in script
     assert "bpy.ops.mesh.separate(type=\"LOOSE\")" in script
     assert "Copied reference Geometry LOD contains negative vertex mass values." in script
 
@@ -86,6 +88,22 @@ def test_export_visual_lod_runs_and_validates_mlod(tmp_path, monkeypatch):
     assert result["lod_count"] == 4
     assert result["metadata"]["lod_resolutions"] == [0, 1, 2, 4]
     assert result["metadata"]["has_geometry_lod"] is True
+
+
+def test_export_visual_lod_surfaces_blender_python_traceback(tmp_path, monkeypatch):
+    blender, model, addon = _inputs(tmp_path)
+    output = tmp_path / "failed.p3d"
+
+    def fake_run(command, **kwargs):
+        Path(str(output) + ".error.txt").write_text(
+            "Traceback (most recent call last):\\nRuntimeError: Blender 2.79 is unsupported",
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(command, 1, "", "Error: script failed")
+
+    monkeypatch.setattr("armaforge.modules.p3d_export.subprocess.run", fake_run)
+    with pytest.raises(RuntimeError, match="Blender 2.79 is unsupported"):
+        export_visual_lod(blender, model, output, addon)
 
 
 def test_export_visual_lod_rejects_missing_output(tmp_path, monkeypatch):
