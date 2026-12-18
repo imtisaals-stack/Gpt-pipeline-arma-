@@ -19,7 +19,7 @@ def test_generated_legacy_blender_script_is_valid_python(tmp_path):
     assert "bpy.app.version >= (2, 80, 0)" in script
     assert 'getattr(bpy.ops.armatoolbox, "export", None)' in script
     assert "o2ScriptProp = os.path.abspath(o2script_path)" in script
-    assert 'b" MLOD"' not in script
+    assert 'signature != b"MLOD"' in script
 
 
 def test_legacy_export_requires_existing_blender_path(tmp_path):
