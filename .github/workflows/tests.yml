@@ -60,7 +60,9 @@ jobs:
           pip install -r requirements-win81-dev.txt
       - name: Verify legacy Qt binding and construct desktop UI
         env:
-          QT_QPA_PLATFORM: offscreen
+          # Use Qt's native Windows platform plugin. PySide2's offscreen
+          # plugin can crash Python during interpreter shutdown after tests pass.
+          QT_QPA_PLATFORM: windows
         run: |
           python -c "from armaforge.qt_compat import QT_BINDING; assert QT_BINDING == 'PySide2', QT_BINDING; from armaforge.ui import MainWindow; from PySide2.QtWidgets import QApplication; app=QApplication([]); window=MainWindow(); window.close(); print('PySide2 / Qt 5 UI import OK')"
       - name: Compile source on Python 3.9 / PySide2
@@ -73,7 +75,7 @@ jobs:
       - name: Run test suite on Python 3.9 / PySide2
         shell: pwsh
         env:
-          QT_QPA_PLATFORM: offscreen
+          QT_QPA_PLATFORM: windows
         run: |
           python -m pytest -q
           $testExit = $LASTEXITCODE
