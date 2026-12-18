@@ -1,3 +1,4 @@
+import gc
 import os
 from pathlib import Path
 
@@ -5,6 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from armaforge.qt_compat import QApplication, QMessageBox
+from PySide2.QtCore import QEvent
 
 from armaforge.config import Settings
 from armaforge.ui import MainWindow
@@ -12,7 +14,16 @@ from armaforge.ui import MainWindow
 
 @pytest.fixture(scope="module")
 def app():
-    return QApplication.instance() or QApplication([])
+    application = QApplication.instance() or QApplication([])
+    yield application
+    # Explicitly flush deferred Qt object destruction before PySide2's
+    # interpreter-shutdown hooks run.  Without this, Qt 5.15.2 can finish
+    # every test successfully and then crash the Python process on exit.
+    application.closeAllWindows()
+    application.processEvents()
+    application.sendPostedEvents(None, QEvent.DeferredDelete)
+    application.processEvents()
+    gc.collect()
 
 
 def test_main_window_builds_workbench_and_external_tools(app, monkeypatch):
