@@ -18,10 +18,21 @@ import array
 import json
 import struct
 import sys
+import traceback
 
 model_path = __MODEL_PATH__
 output_path = __OUTPUT_PATH__
 scale_factor = __SCALE_FACTOR__
+
+def _armaforge_exception_hook(exc_type, exc_value, exc_tb):
+    try:
+        with open(output_path + ".error.txt", "w") as diagnostic:
+            traceback.print_exception(exc_type, exc_value, exc_tb, file=diagnostic)
+    except Exception:
+        pass
+    sys.__excepthook__(exc_type, exc_value, exc_tb)
+
+sys.excepthook = _armaforge_exception_hook
 
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.object.delete(use_global=False)
@@ -186,10 +197,12 @@ def extract_mesh(blender_executable: str | Path, model_path: str | Path,
     output.parent.mkdir(parents=True, exist_ok=True)
     raw_output = output.with_suffix(".meshraw")
     raw_metadata = Path(str(raw_output) + ".meta.json")
+    raw_error = Path(str(raw_output) + ".error.txt")
     output.unlink(missing_ok=True)
     Path(str(output) + ".meta.json").unlink(missing_ok=True)
     raw_output.unlink(missing_ok=True)
     raw_metadata.unlink(missing_ok=True)
+    raw_error.unlink(missing_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="gpt_pipeline_arma_") as temp:
         script = Path(temp) / "extract_mesh.py"
@@ -213,7 +226,9 @@ def extract_mesh(blender_executable: str | Path, model_path: str | Path,
         # tracebacks to stdout. Keep both streams; selecting stderr first
         # can hide the actual exception and make failures un-debuggable.
         details = ((result.stdout or "") + "\n" + (result.stderr or "")).strip()
-        details = details[-10000:] if details else "No Blender diagnostics"
+        if raw_error.is_file():
+            details += "\nBlender Python traceback:\n" + raw_error.read_text(encoding="utf-8", errors="replace")
+        details = details[-12000:] if details else "No Blender diagnostics"
         raise RuntimeError(f"Blender failed (exit {result.returncode}):\n{details}")
     try:
         metadata = _convert_blender_raw(raw_output, output, raw_metadata)
