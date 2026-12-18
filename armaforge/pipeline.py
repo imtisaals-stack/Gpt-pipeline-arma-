@@ -9,6 +9,7 @@ from armaforge.modules.arma_config import export_arma_config
 from armaforge.modules.addon_builder import build_pbo, prepare_addon_source
 from armaforge.modules.blender_stage import extract_mesh
 from armaforge.modules.p3d_export import export_visual_lod
+from armaforge.modules.legacy_p3d_export import export_legacy_p3d
 from armaforge.modules.reference_template import inspect_reference_mlod
 from armaforge.modules.segmentation import build_coordinate_frame, run_segmentation
 from armaforge.modules.texture_conversion import convert_texture_directory
@@ -33,6 +34,8 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
                  checkpoint: str | None = None,
                  forward_axis: str = "+Y", up_axis: str = "+Z",
                  p3d_addon_zip: str | Path | None = None,
+                 legacy_armatoolbox_zip: str | Path | None = None,
+                 o2script_executable: str | Path | None = None,
                  geometry_total_mass: float = 1.0,
                  generate_fire_geometry: bool = False,
                  generate_shadow_volume: bool = False,
@@ -119,7 +122,21 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         config_options_for_export = dict(arma_config_options or {})
         config_options_for_export["addon_prefix"] = addon_prefix
 
-        if p3d_addon_zip:
+        if legacy_armatoolbox_zip or o2script_executable:
+            if not legacy_armatoolbox_zip or not o2script_executable:
+                raise ValueError("Blender 2.79b legacy export requires both the ArmAToolbox 2.7x ZIP and O2Script.exe paths.")
+            if reference_mlod_path or reference_copy_lods:
+                raise ValueError("Reference MLOD fitting/copying is not yet implemented in the Blender 2.79b legacy exporter.")
+            if generate_fire_geometry or generate_shadow_volume or memory_points:
+                raise ValueError("The Blender 2.79b legacy exporter currently supports Visual and Geometry LODs only; disable Fire Geometry, Shadow Volume and Memory LOD inputs.")
+            emit("3/6: Blender 2.79b ArmAToolbox/O2Script Visual and Geometry LOD export")
+            report["stages"]["p3d_export"] = export_legacy_p3d(
+                blender_executable, model, output / f"{model.stem}.p3d",
+                legacy_armatoolbox_zip, o2script_executable, scale=scale,
+                forward_axis=forward_axis, up_axis=up_axis,
+                geometry_total_mass=geometry_total_mass)
+            report["limitations"].extend(report["stages"]["p3d_export"]["metadata"].get("limitations", []))
+        elif p3d_addon_zip:
             reference_template = None
             if reference_mlod_path:
                 emit("3/6: Inspecting reference MLOD template")
