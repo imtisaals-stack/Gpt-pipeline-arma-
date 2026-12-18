@@ -823,7 +823,7 @@ def export_visual_lod(blender_executable: str | Path, model_path: str | Path,
             encoding="utf-8",
         )
         command = [
-            str(blender), "--background", "--factory-startup",
+            str(blender), "--background", "--factory-startup", "-noaudio",
             "--python-exit-code", "1", "--python", str(script)
         ]
         try:
