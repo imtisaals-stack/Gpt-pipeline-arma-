@@ -10,7 +10,8 @@ from armaforge.modules.reference_template import _REFERENCE_PARSE_SCRIPT, inspec
 def test_reference_script_uses_legacy_armatoolbox_on_blender_279():
     assert "legacy_blender = bpy.app.version < (2, 80, 0)" in _REFERENCE_PARSE_SCRIPT
     assert 'bpy.ops.wm.addon_enable(module="ArmaToolbox")' in _REFERENCE_PARSE_SCRIPT
-    assert "bpy.ops.armatoolbox.import(filepath=reference_path, layeredLods=False)" in _REFERENCE_PARSE_SCRIPT
+    assert 'getattr(bpy.ops.armatoolbox, "import", None)' in _REFERENCE_PARSE_SCRIPT
+    compile(_REFERENCE_PARSE_SCRIPT, "inspect_reference.py", "exec")
     assert 'obj.armaObjProps' in _REFERENCE_PARSE_SCRIPT
     assert 'bpy.ops.a3ob.import_p3d(filepath=reference_path)' in _REFERENCE_PARSE_SCRIPT
 
