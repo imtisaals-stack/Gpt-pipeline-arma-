@@ -14,7 +14,13 @@ import json
 addon_zip = __ADDON_ZIP__
 reference_path = __REFERENCE_PATH__
 
-install_result = bpy.ops.preferences.addon_install(filepath=addon_zip, overwrite=True)
+# Blender 2.79 exposes add-on installation under bpy.ops.wm;
+# newer Blender releases expose it under bpy.ops.preferences.
+preferences_ops = getattr(bpy.ops, "preferences", None)
+install_operator = getattr(preferences_ops, "addon_install", None) if preferences_ops else None
+if install_operator is None:
+    install_operator = bpy.ops.wm.addon_install
+install_result = install_operator(filepath=addon_zip, overwrite=True)
 if 'FINISHED' not in install_result:
     raise RuntimeError("Could not install Arma 3 Object Builder add-on: " + str(install_result))
 enable_result = bpy.ops.preferences.addon_enable(module="Arma3ObjectBuilder")
