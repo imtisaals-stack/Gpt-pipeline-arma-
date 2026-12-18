@@ -8,7 +8,7 @@ try:
     from PySide6.QtWidgets import (
         QApplication, QFileDialog, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel,
         QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
-        QPushButton, QTabWidget, QVBoxLayout, QWidget,
+        QPushButton, QTabWidget, QVBoxLayout, QScrollArea, QWidget,
     )
     QT_BINDING = "PySide6"
 except ImportError:
@@ -16,7 +16,7 @@ except ImportError:
     from PySide2.QtWidgets import (
         QApplication as _QApplication, QFileDialog, QCheckBox, QComboBox, QFormLayout,
         QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
-        QProgressBar, QPushButton, QTabWidget, QVBoxLayout, QWidget,
+        QProgressBar, QPushButton, QTabWidget, QVBoxLayout, QScrollArea, QWidget,
     )
 
     class QApplication(_QApplication):
