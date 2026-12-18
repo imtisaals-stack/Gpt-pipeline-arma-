@@ -231,6 +231,7 @@ def test_pipeline_runs_optional_texture_conversion_and_pbo_stages(tmp_path, monk
         np.savez(destination, points=np.array([[0, 0, 0], [1, 1, 1]], dtype=np.float32))
         return {"npz_path": str(destination)}
 
+    monkeypatch.setattr(pipeline, "_detect_blender_version", lambda _: (3, 6, 0))
     monkeypatch.setattr(pipeline, "extract_mesh", fake_extract)
     monkeypatch.setattr(pipeline, "run_segmentation", lambda *a, **k: {"method": "test", "memory_points": {}})
     monkeypatch.setattr(pipeline, "export_visual_lod", lambda *a, **k: {"status": "exported", "p3d_path": str(output / "weapon.p3d")})
