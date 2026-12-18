@@ -380,3 +380,88 @@ class MainWindow(QMainWindow):
         QMessageBox.information(self, "Settings saved", f"Saved: {path}")
         return True
 
+    
+    def _run(self):
+        if not self.model_path:
+            QMessageBox.warning(self, "Missing input", "Choose an OBJ or FBX file.")
+            return
+        if not self._save_settings():
+            return
+        if not self.settings.blender_executable:
+            QMessageBox.warning(
+                self, "Blender not configured",
+                "Set the Blender executable under External Tools."
+            )
+            return
+
+        self.run_button.setEnabled(False)
+        self.cancel_button.setEnabled(True)
+        self.progress_bar.setValue(0)
+        self.status_label.setText("Starting pipeline...")
+        self.log_view.clear()
+        self.thread = QThread(self)
+        self.worker = Worker(self.model_path, self.settings)
+        self.worker.moveToThread(self.thread)
+        self.thread.started.connect(self.worker.run)
+        self.worker.log.connect(self.log_view.appendPlainText)
+        self.worker.progress.connect(self._update_progress)
+        self.worker.succeeded.connect(self._success)
+        self.worker.failed.connect(self._failure)
+        self.worker.cancelled.connect(self._cancelled)
+        self.worker.succeeded.connect(self.thread.quit)
+        self.worker.failed.connect(self.thread.quit)
+        self.worker.cancelled.connect(self.thread.quit)
+        self.thread.finished.connect(self._cleanup)
+        self.thread.start()
+
+    def _update_progress(self, value: int):
+        self.progress_bar.setValue(value)
+        self.status_label.setText(f"Stage milestone: {value}%")
+
+    def _cancel(self):
+        if self.worker:
+            self.worker.request_cancel()
+            self.cancel_button.setEnabled(False)
+            self.status_label.setText(
+                "Cancellation requested; waiting for the current stage to finish."
+            )
+
+    def _success(self, result):
+        self.progress_bar.setValue(100)
+        self.status_label.setText(f"Finished: {result['status']}")
+        self.log_view.appendPlainText(f"Pipeline status: {result['status']}")
+
+    def _failure(self, message):
+        self.status_label.setText("Pipeline failed")
+        self.log_view.appendPlainText(message)
+        QMessageBox.critical(self, "Pipeline failed", message)
+
+    def _cancelled(self, message):
+        self.status_label.setText("Cancelled after current stage")
+        self.log_view.appendPlainText(message)
+
+    def closeEvent(self, event):
+        if self.thread and self.thread.isRunning():
+            self._cancel()
+            self.status_label.setText(
+                "Close requested; waiting for the current stage to finish."
+            )
+            event.ignore()
+            return
+        event.accept()
+
+    def _cleanup(self):
+        self.run_button.setEnabled(True)
+        self.cancel_button.setEnabled(False)
+        if self.worker:
+            self.worker.deleteLater()
+        if self.thread:
+            self.thread.deleteLater()
+        self.worker = self.thread = None
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = MainWindow()
+    window.showMaximized()
+    return app.exec()
