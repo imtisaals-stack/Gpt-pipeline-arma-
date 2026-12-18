@@ -46,20 +46,39 @@ if not objects:
     raise RuntimeError("No mesh objects found after import.")
 
 points, normals = array.array("f"), array.array("f")
-depsgraph = bpy.context.evaluated_depsgraph_get()
-for obj in objects:
-    evaluated = obj.evaluated_get(depsgraph)
-    mesh = evaluated.to_mesh()
-    try:
-        world = evaluated.matrix_world.copy()
-        normal_matrix = world.to_3x3().inverted().transposed()
-        for vertex in mesh.vertices:
-            co = world @ vertex.co
-            normal = (normal_matrix @ vertex.normal).normalized()
-            points.extend((co.x * scale_factor, co.y * scale_factor, co.z * scale_factor))
-            normals.extend((normal.x, normal.y, normal.z))
-    finally:
-        evaluated.to_mesh_clear()
+scene = bpy.context.scene
+
+# Blender 2.79 has no evaluated dependency graph API. Use Object.to_mesh()
+# with the scene argument there; retain evaluated meshes for Blender 2.80+.
+if bpy.app.version < (2, 80, 0):
+    for obj in objects:
+        mesh = obj.to_mesh(scene, True, 'PREVIEW')
+        try:
+            world = obj.matrix_world.copy()
+            normal_matrix = world.to_3x3().inverted().transposed()
+            for vertex in mesh.vertices:
+                co = world * vertex.co
+                normal = (normal_matrix * vertex.normal).normalized()
+                points.extend((co.x * scale_factor, co.y * scale_factor, co.z * scale_factor))
+                normals.extend((normal.x, normal.y, normal.z))
+        finally:
+            if mesh is not None:
+                bpy.data.meshes.remove(mesh)
+else:
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    for obj in objects:
+        evaluated = obj.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        try:
+            world = evaluated.matrix_world.copy()
+            normal_matrix = world.to_3x3().inverted().transposed()
+            for vertex in mesh.vertices:
+                co = world @ vertex.co
+                normal = (normal_matrix @ vertex.normal).normalized()
+                points.extend((co.x * scale_factor, co.y * scale_factor, co.z * scale_factor))
+                normals.extend((normal.x, normal.y, normal.z))
+        finally:
+            evaluated.to_mesh_clear()
 
 if not points:
     raise RuntimeError("No vertices extracted.")
