@@ -159,7 +159,6 @@ class MainWindow(QMainWindow):
         page_layout.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(1)  # Qt.ScrollBarAsNeeded
         content = QWidget()
         form = QFormLayout(content)
         scroll.setWidget(content)
