@@ -4,7 +4,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from armaforge.qt_compat import QApplication, QMessageBox
 
 from armaforge.config import Settings
 from armaforge.ui import MainWindow
