@@ -14,6 +14,15 @@ import json
 addon_zip = __ADDON_ZIP__
 reference_path = __REFERENCE_PATH__
 
+# The Arma 3 Object Builder add-on used by this integration requires Blender 2.90+.
+# Do not let Blender 2.79 fail later with a misleading missing-operator error.
+if bpy.app.version < (2, 90, 0):
+    raise RuntimeError(
+        "Reference MLOD inspection is not available with Blender 2.79b in this build. "
+        "The configured Arma 3 Object Builder add-on requires Blender 2.90+. "
+        "A legacy ArmAToolbox/O2Script reference importer adapter is required."
+    )
+
 # Blender 2.79 exposes add-on installation under bpy.ops.wm;
 # newer Blender releases expose it under bpy.ops.preferences.
 preferences_ops = getattr(bpy.ops, "preferences", None)
