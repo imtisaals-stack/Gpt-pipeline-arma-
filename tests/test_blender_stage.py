@@ -44,6 +44,9 @@ def test_script_quotes_paths_and_uses_safe_normal_transform(tmp_path):
     assert "0.01" in script
     assert "import numpy" not in script
     assert "array.array" in script
+    assert "bpy.app.version < (2, 80, 0)" in script
+    assert "obj.to_mesh(scene, True, 'PREVIEW')" in script
+    assert "bpy.context.evaluated_depsgraph_get()" in script
 
 
 def test_extract_mesh_runs_and_validates_output(tmp_path, monkeypatch):
