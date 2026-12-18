@@ -44,6 +44,16 @@ if reference_template is not None:
         ]
 basis = Matrix(__BASIS_MATRIX__).transposed()
 
+# The current Arma 3 Object Builder add-on declares Blender 2.90 as its
+# minimum supported version. Fail before attempting installation on 2.79b;
+# the legacy ArmAToolbox/O2Script adapter is a separate integration.
+if bpy.app.version < (2, 90, 0):
+    raise RuntimeError(
+        "P3D export is not available with Blender 2.79b in this build. "
+        "The configured Arma 3 Object Builder add-on requires Blender 2.90+. "
+        "A Blender 2.79-compatible ArmAToolbox/O2Script exporter adapter is required."
+    )
+
 install_result = bpy.ops.preferences.addon_install(filepath=addon_zip, overwrite=True)
 if 'FINISHED' not in install_result:
     raise RuntimeError("Could not install Arma 3 Object Builder add-on: " + str(install_result))
