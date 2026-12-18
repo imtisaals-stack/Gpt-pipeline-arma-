@@ -38,19 +38,30 @@ bpy.ops.object.select_all(action="SELECT")
 bpy.ops.object.delete(use_global=False)
 
 extension = model_path.rsplit(".", 1)[-1].lower()
-if extension == "obj":
-    if hasattr(bpy.ops.wm, "obj_import"):
-        bpy.ops.wm.obj_import(filepath=model_path)
-    elif hasattr(bpy.ops.import_scene, "obj"):
+if bpy.app.version < (2, 80, 0):
+    # Blender 2.79 ships OBJ/FBX importers as legacy add-ons. Do not use
+    # hasattr(bpy.ops, ...) here: Blender's dynamic operator proxy can report
+    # an operator as present even when it is not registered.
+    if extension == "obj":
+        bpy.ops.wm.addon_enable(module="io_scene_obj")
         bpy.ops.import_scene.obj(filepath=model_path)
+    elif extension == "fbx":
+        bpy.ops.wm.addon_enable(module="io_scene_fbx")
+        bpy.ops.import_scene.fbx(filepath=model_path)
     else:
-        raise RuntimeError("This Blender build has no OBJ import operator.")
-elif extension == "fbx":
-    if not hasattr(bpy.ops.import_scene, "fbx"):
-        raise RuntimeError("This Blender build has no FBX import operator.")
-    bpy.ops.import_scene.fbx(filepath=model_path)
+        raise RuntimeError("Only OBJ and FBX inputs are supported.")
 else:
-    raise RuntimeError("Only OBJ and FBX inputs are supported.")
+    if extension == "obj":
+        # Blender 2.80+ uses the legacy import_scene operator until the
+        # newer wm.obj_import operator is available.
+        try:
+            bpy.ops.wm.obj_import(filepath=model_path)
+        except Exception:
+            bpy.ops.import_scene.obj(filepath=model_path)
+    elif extension == "fbx":
+        bpy.ops.import_scene.fbx(filepath=model_path)
+    else:
+        raise RuntimeError("Only OBJ and FBX inputs are supported.")
 
 objects = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
 if not objects:
