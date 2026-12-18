@@ -74,6 +74,7 @@ class Worker(QObject):
 
 
 class PreviewWorker(QObject):
+    log = Signal(str)
     succeeded = Signal(dict)
     failed = Signal(str)
 
@@ -89,7 +90,8 @@ class PreviewWorker(QObject):
                 scale=float(self.settings.scale_factor),
                 forward_axis=self.settings.forward_axis,
                 up_axis=self.settings.up_axis,
-                scaling_mode=self.settings.reference_scaling_mode)
+                scaling_mode=self.settings.reference_scaling_mode,
+                log=self.log.emit)
             self.succeeded.emit(result)
         except Exception as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
@@ -571,17 +573,23 @@ class MainWindow(QMainWindow):
             return
         self.preview_button.setEnabled(False)
         self.run_button.setEnabled(False)
-        self.preview_result_label.setText("Inspecting source and reference models...")
+        self.preview_result_label.setText("Starting reference preview...")
+        self.log_view.clear()
         self.preview_thread = QThread(self)
         self.preview_worker = PreviewWorker(self.model_path, self.settings)
         self.preview_worker.moveToThread(self.preview_thread)
         self.preview_thread.started.connect(self.preview_worker.run)
+        self.preview_worker.log.connect(self._preview_progress)
         self.preview_worker.succeeded.connect(self._preview_success)
         self.preview_worker.failed.connect(self._preview_failure)
         self.preview_worker.succeeded.connect(self.preview_thread.quit)
         self.preview_worker.failed.connect(self.preview_thread.quit)
         self.preview_thread.finished.connect(self._preview_cleanup)
         self.preview_thread.start()
+
+    def _preview_progress(self, message):
+        self.preview_result_label.setText(message)
+        self.log_view.appendPlainText(message)
 
     def _preview_success(self, result):
         def dims(key):
