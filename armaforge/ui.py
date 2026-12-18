@@ -47,6 +47,8 @@ class Worker(QObject):
                 generate_shadow_volume=self.settings.shadow_volume_enabled == "true",
                 memory_points=json.loads(self.settings.memory_points_json),
                 p3d_addon_zip=self.settings.p3d_addon_zip or None,
+                legacy_armatoolbox_zip=self.settings.legacy_armatoolbox_zip or None,
+                o2script_executable=self.settings.o2script_executable or None,
                 reference_mlod_path=self.settings.reference_mlod_path or None,
                 reference_scaling_mode=self.settings.reference_scaling_mode,
                 reference_copy_lods=tuple(lod for key, lod in (("reference_copy_geometry", "6"), ("reference_copy_fire_geometry", "15"), ("reference_copy_memory", "9"), ("reference_copy_land_contact", "3"), ("reference_copy_roadway", "2"), ("reference_copy_paths", "4"), ("reference_copy_hitpoints", "16"), ("reference_copy_view_geometry", "32"), ("reference_copy_shadow_volume", "10000")) if getattr(self.settings, key) == "true"),
@@ -292,6 +294,25 @@ class MainWindow(QMainWindow):
         form.addRow(QLabel("Use 1.0 for unchanged units; use 0.01 for centimetres to metres."))
         form.addRow(QLabel("Optional: set the Arma 3 Object Builder add-on ZIP to enable editable MLOD P3D export."))
 
+        form.addRow(QLabel("For Blender 2.79b, use the separate legacy ArmAToolbox 2.7x ZIP and O2Script.exe fields below; do not use the modern A3OB ZIP."))
+
+        self.legacy_armatoolbox_edit = QLineEdit(self.settings.legacy_armatoolbox_zip)
+        browse_legacy_armatoolbox = QPushButton("Browse")
+        browse_legacy_armatoolbox.clicked.connect(self._choose_legacy_armatoolbox)
+        legacy_armatoolbox_row = QHBoxLayout()
+        legacy_armatoolbox_row.addWidget(self.legacy_armatoolbox_edit, 1)
+        legacy_armatoolbox_row.addWidget(browse_legacy_armatoolbox)
+        form.addRow("ArmAToolbox Blender 2.7x ZIP", legacy_armatoolbox_row)
+
+        self.o2script_edit = QLineEdit(self.settings.o2script_executable)
+        browse_o2script = QPushButton("Browse")
+        browse_o2script.clicked.connect(self._choose_o2script)
+        o2script_row = QHBoxLayout()
+        o2script_row.addWidget(self.o2script_edit, 1)
+        o2script_row.addWidget(browse_o2script)
+        form.addRow("O2Script.exe", o2script_row)
+        form.addRow(QLabel("The 2.79b legacy exporter currently generates Visual and convex-hull Geometry LODs. Other LOD types and reference fitting are not supported by this adapter yet."))
+
         self.reference_mlod_edit = QLineEdit(self.settings.reference_mlod_path)
         browse_reference = QPushButton("Browse")
         browse_reference.clicked.connect(self._choose_reference_mlod)
@@ -391,6 +412,21 @@ class MainWindow(QMainWindow):
         if path:
             self.p3d_addon_edit.setText(path)
 
+    def _choose_legacy_armatoolbox(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose ArmAToolbox Blender 2.7x add-on ZIP", "",
+            "ZIP archives (*.zip)"
+        )
+        if path:
+            self.legacy_armatoolbox_edit.setText(path)
+
+    def _choose_o2script(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose O2Script.exe", "", "Applications (*.exe);;All files (*)"
+        )
+        if path:
+            self.o2script_edit.setText(path)
+
     def _choose_reference_mlod(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "Choose reference MLOD P3D", "", "Arma P3D models (*.p3d)"
@@ -407,6 +443,8 @@ class MainWindow(QMainWindow):
             up_axis=self.up_axis_combo.currentText(),
             scale_factor=self.scale_edit.text().strip(),
             p3d_addon_zip=self.p3d_addon_edit.text().strip(),
+            legacy_armatoolbox_zip=self.legacy_armatoolbox_edit.text().strip(),
+            o2script_executable=self.o2script_edit.text().strip(),
             geometry_mass_kg=self.geometry_mass_edit.text().strip(),
             fire_geometry_enabled="true" if self.fire_geometry_check.isChecked() else "false",
             memory_points_json=self.memory_points_edit.toPlainText().strip() or "{}",
@@ -512,8 +550,8 @@ class MainWindow(QMainWindow):
             if not builder.is_file() or builder.suffix.lower() != ".exe":
                 QMessageBox.warning(self, "Invalid Addon Builder", "Select an existing AddonBuilder.exe, or disable PBO building.")
                 return False
-            if not candidate.p3d_addon_zip:
-                QMessageBox.warning(self, "P3D exporter required", "Configure the Arma 3 Object Builder add-on ZIP before enabling PBO building.")
+            if not (candidate.p3d_addon_zip or (candidate.legacy_armatoolbox_zip and candidate.o2script_executable)):
+                QMessageBox.warning(self, "P3D exporter required", "Configure either the modern Arma 3 Object Builder ZIP or both legacy ArmAToolbox 2.7x ZIP and O2Script.exe before enabling PBO building.")
                 return False
             normalized_prefix = candidate.addon_prefix.replace(chr(92), "/").strip("/")
             if (not normalized_prefix or any(part in {"", ".", ".."} for part in normalized_prefix.split("/"))
@@ -538,6 +576,19 @@ class MainWindow(QMainWindow):
             if not texture_dir.is_dir():
                 QMessageBox.warning(self, "Invalid texture directory", "Select an existing folder containing .paa and/or .png files.")
                 return False
+        if candidate.legacy_armatoolbox_zip:
+            legacy_addon_path = Path(candidate.legacy_armatoolbox_zip)
+            if not legacy_addon_path.is_file() or legacy_addon_path.suffix.lower() != ".zip":
+                QMessageBox.warning(self, "Invalid legacy ArmAToolbox add-on", "Select the Blender 2.7x ArmAToolbox ZIP, or leave this field blank.")
+                return False
+        if candidate.o2script_executable:
+            o2script_path = Path(candidate.o2script_executable)
+            if not o2script_path.is_file() or o2script_path.suffix.lower() != ".exe":
+                QMessageBox.warning(self, "Invalid O2Script path", "Select an existing O2Script.exe, or leave this field blank.")
+                return False
+        if bool(candidate.legacy_armatoolbox_zip) != bool(candidate.o2script_executable):
+            QMessageBox.warning(self, "Incomplete legacy exporter setup", "Configure both the ArmAToolbox Blender 2.7x ZIP and O2Script.exe, or clear both fields.")
+            return False
         if candidate.p3d_addon_zip:
             addon_path = Path(candidate.p3d_addon_zip)
             if not addon_path.is_file() or addon_path.suffix.lower() != ".zip":
