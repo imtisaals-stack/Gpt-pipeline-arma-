@@ -45,6 +45,8 @@ def test_make_script_embeds_paths_axes_and_scale(tmp_path):
     assert '"source_forward_axis": "-Y"' in script
     assert '"source_up_axis": "+Z"' in script
     assert "basis @ vertex.co" in script
+    assert "if bpy.app.version < (2, 90, 0):" in script
+    assert "legacy ArmAToolbox/O2Script exporter adapter is required" in script
     assert "reference_copy_lods = []" in script
     assert "imported_masses = [float(vertex[imported_mass_layer]) for vertex in mass_check.verts]" in script
     assert "not math.isfinite(mass)" in script
