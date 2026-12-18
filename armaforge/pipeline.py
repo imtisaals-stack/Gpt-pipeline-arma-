@@ -190,7 +190,7 @@ def run_pipeline(model_path: str | Path, blender_executable: str | Path,
         if pbo_build_enabled:
             if not addon_builder_executable:
                 raise ValueError("PBO building is enabled, but AddonBuilder.exe is not configured.")
-            if "p3d_export" not in report["stages"] or report["stages"]["p3d_export"].get("status") != "exported":
+            if "p3d_export" not in report["stages"] or report["stages"]["p3d_export"].get("status") not in {"exported", "exported_with_limitations"}:
                 raise ValueError("PBO building requires a successfully exported MLOD P3D. Configure the Object Builder add-on first.")
             emit("6/6: Preparing addon source and building PBO")
             addon_source = prepare_addon_source(
