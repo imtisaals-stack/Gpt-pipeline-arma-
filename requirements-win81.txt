@@ -1,0 +1,4 @@
+# Legacy Windows 8.1 build: PySide2 5.15.2.1 bundles Qt 5.15.2.
+# PySide2's published Windows wheels target CPython 3.9 and earlier.
+PySide2==5.15.2.1
+numpy==1.26.4
