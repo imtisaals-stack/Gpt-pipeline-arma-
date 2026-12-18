@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [main]
+    branches: [main, "compat/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -42,6 +42,40 @@ jobs:
           path: dist/GPT-Pipeline-Arma.exe
           if-no-files-found: error
           retention-days: 1
+
+  win81-compat-build:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+          architecture: "x64"
+      - name: Install Windows 8.1 compatibility dependencies
+        run: |
+          python -m pip install --upgrade "pip<25.2"
+          pip install -r requirements-win81-dev.txt
+      - name: Verify legacy Qt binding and construct desktop UI
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -c "from armaforge.qt_compat import QT_BINDING; assert QT_BINDING == 'PySide2', QT_BINDING; from armaforge.ui import MainWindow; from PySide2.QtWidgets import QApplication; app=QApplication([]); window=MainWindow(); window.close(); print('PySide2 / Qt 5 UI import OK')"
+      - name: Compile source and run test suite on Python 3.9 / PySide2
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m compileall -q armaforge main.py tests
+          python -m pytest -q
+      - name: Build and smoke-test Windows 8.1 EXE
+        run: .\\build_windows_win81.bat
+      - name: Upload Windows 8.1 EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GPT-Pipeline-Arma-windows81-exe
+          path: dist/GPT-Pipeline-Arma-Win81.exe
+          if-no-files-found: error
+          retention-days: 3
 
   blender-runtime:
     runs-on: ubuntu-latest
