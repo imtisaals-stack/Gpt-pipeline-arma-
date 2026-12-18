@@ -5,6 +5,7 @@ import json
 import math
 import struct
 import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
@@ -192,7 +193,7 @@ def _validate_mesh_archive(path: Path) -> dict:
 
 def extract_mesh(blender_executable: str | Path, model_path: str | Path,
                  output_npz: str | Path, scale: float = 1.0,
-                 timeout: int = 600) -> dict:
+                 timeout: int = 600, log=None) -> dict:
     blender, model, output = Path(blender_executable), Path(model_path), Path(output_npz)
     if not blender.is_file():
         raise FileNotFoundError(f"Blender executable not found: {blender}")
@@ -219,9 +220,14 @@ def extract_mesh(blender_executable: str | Path, model_path: str | Path,
         script = Path(temp) / "extract_mesh.py"
         script.write_text(_make_script(model, raw_output, scale), encoding="utf-8")
         command = [str(blender), "--background", "--factory-startup", "-noaudio", "--python-exit-code", "1", "--python", str(script)]
+        if log:
+            log(f"Starting Blender to import source model: {model.name}")
+        run_options = {"capture_output": True, "text": True,
+                       "timeout": timeout, "check": False}
+        if sys.platform == "win32":
+            run_options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         try:
-            result = subprocess.run(command, capture_output=True, text=True,
-                                    timeout=timeout, check=False)
+            result = subprocess.run(command, **run_options)
         except subprocess.TimeoutExpired as exc:
             partial = exc.stderr or exc.stdout or ""
             if isinstance(partial, bytes):
@@ -232,6 +238,8 @@ def extract_mesh(blender_executable: str | Path, model_path: str | Path,
         except OSError as exc:
             raise RuntimeError(f"Could not start Blender: {exc}") from exc
 
+    if log:
+        log("Blender source import process finished; validating extracted mesh data.")
     if result.returncode:
         # Blender 2.79 writes some startup warnings to stderr and Python
         # tracebacks to stdout. Keep both streams; selecting stderr first
