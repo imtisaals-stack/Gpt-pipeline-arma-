@@ -14,37 +14,100 @@ import json
 addon_zip = __ADDON_ZIP__
 reference_path = __REFERENCE_PATH__
 
-# The Arma 3 Object Builder add-on used by this integration requires Blender 2.90+.
-# Do not let Blender 2.79 fail later with a misleading missing-operator error.
-if bpy.app.version < (2, 90, 0):
-    raise RuntimeError(
-        "Reference MLOD inspection is not available with Blender 2.79b in this build. "
-        "The configured Arma 3 Object Builder add-on requires Blender 2.90+. "
-        "A legacy ArmAToolbox/O2Script reference importer adapter is required."
-    )
-
-# Blender 2.79 exposes add-on installation under bpy.ops.wm;
-# newer Blender releases expose it under bpy.ops.preferences.
-preferences_ops = getattr(bpy.ops, "preferences", None)
-install_operator = getattr(preferences_ops, "addon_install", None) if preferences_ops else None
-if install_operator is None:
-    install_operator = bpy.ops.wm.addon_install
-install_result = install_operator(filepath=addon_zip, overwrite=True)
-if 'FINISHED' not in install_result:
-    raise RuntimeError("Could not install Arma 3 Object Builder add-on: " + str(install_result))
-# Blender 2.79 exposes add-on enabling under bpy.ops.wm;
-# newer Blender releases expose it under bpy.ops.preferences.
-enable_operator = getattr(preferences_ops, "addon_enable", None) if preferences_ops else None
-if enable_operator is None:
-    enable_operator = bpy.ops.wm.addon_enable
-enable_result = enable_operator(module="Arma3ObjectBuilder")
-if 'FINISHED' not in enable_result:
-    raise RuntimeError("Could not enable Arma 3 Object Builder add-on: " + str(enable_result))
-import Arma3ObjectBuilder
-
-result = bpy.ops.a3ob.import_p3d(filepath=reference_path)
-if 'FINISHED' not in result:
-    raise RuntimeError("MLOD import operator did not finish: " + str(result))
+# Blender 2.79b uses the legacy ArmAToolbox add-on. Modern A3OB
+# cannot be loaded in this runtime; use the legacy import operator instead.
+legacy_blender = bpy.app.version < (2, 80, 0)
+if legacy_blender:
+    install_result = bpy.ops.wm.addon_install(filepath=addon_zip, overwrite=True)
+    if 'FINISHED' not in install_result:
+        raise RuntimeError("Could not install legacy ArmAToolbox add-on: " + str(install_result))
+    enable_result = bpy.ops.wm.addon_enable(module="ArmaToolbox")
+    if 'FINISHED' not in enable_result:
+        raise RuntimeError("Could not enable legacy ArmAToolbox add-on: " + str(enable_result))
+    import ArmaToolbox
+    import_result = bpy.ops.armatoolbox.import(filepath=reference_path, layeredLods=False)
+    if 'FINISHED' not in import_result:
+        raise RuntimeError("ArmAToolbox MLOD import did not finish: " + str(import_result))
+    lods = []
+    all_points = []
+    visual_points = []
+    visual_origin = None
+    for obj in bpy.context.scene.objects:
+        if obj.type != "MESH" or not getattr(obj, "armaObjProps", None):
+            continue
+        props = obj.armaObjProps
+        if not getattr(props, "isArmaObject", False):
+            continue
+        lod_value = str(props.lod)
+        resolution = float(props.lodDistance if lod_value == "-1.0" else props.lod)
+        points = [obj.matrix_world * vertex.co for vertex in obj.data.vertices]
+        if points:
+            minimum = [min(float(point[i]) for point in points) for i in range(3)]
+            maximum = [max(float(point[i]) for point in points) for i in range(3)]
+            all_points.extend(points)
+            if lod_value == "0.0" or lod_value == "0":
+                visual_points.extend(points)
+                if visual_origin is None:
+                    visual_origin = [float(value) for value in obj.matrix_world.translation]
+        else:
+            minimum, maximum = None, None
+        lods.append({
+            "lod": lod_value,
+            "resolution": resolution,
+            "vertex_count": len(obj.data.vertices),
+            "polygon_count": len(obj.data.polygons),
+            "selection_names": sorted(group.name for group in obj.vertex_groups),
+            "bounds_min": minimum,
+            "bounds_max": maximum,
+        })
+    exporter_version = list(ArmaToolbox.bl_info.get("version", ()))
+else:
+    preferences_ops = getattr(bpy.ops, "preferences", None)
+    install_operator = getattr(preferences_ops, "addon_install", None) if preferences_ops else None
+    if install_operator is None:
+        install_operator = bpy.ops.wm.addon_install
+    install_result = install_operator(filepath=addon_zip, overwrite=True)
+    if 'FINISHED' not in install_result:
+        raise RuntimeError("Could not install Arma 3 Object Builder add-on: " + str(install_result))
+    enable_operator = getattr(preferences_ops, "addon_enable", None) if preferences_ops else None
+    if enable_operator is None:
+        enable_operator = bpy.ops.wm.addon_enable
+    enable_result = enable_operator(module="Arma3ObjectBuilder")
+    if 'FINISHED' not in enable_result:
+        raise RuntimeError("Could not enable Arma 3 Object Builder add-on: " + str(enable_result))
+    import Arma3ObjectBuilder
+    result = bpy.ops.a3ob.import_p3d(filepath=reference_path)
+    if 'FINISHED' not in result:
+        raise RuntimeError("MLOD import operator did not finish: " + str(result))
+    lods = []
+    all_points = []
+    visual_points = []
+    visual_origin = None
+    for obj in bpy.context.scene.objects:
+        if obj.type != "MESH" or not obj.a3ob_properties_object.is_a3_lod:
+            continue
+        props = obj.a3ob_properties_object
+        points = [obj.matrix_world @ vertex.co for vertex in obj.data.vertices]
+        if points:
+            minimum = [min(float(point[i]) for point in points) for i in range(3)]
+            maximum = [max(float(point[i]) for point in points) for i in range(3)]
+            all_points.extend(points)
+            if str(props.lod) == "0":
+                visual_points.extend(points)
+                if visual_origin is None:
+                    visual_origin = [float(value) for value in obj.matrix_world.translation]
+        else:
+            minimum, maximum = None, None
+        lods.append({
+            "lod": str(props.lod),
+            "resolution": float(props.resolution),
+            "vertex_count": len(obj.data.vertices),
+            "polygon_count": len(obj.data.polygons),
+            "selection_names": sorted(group.name for group in obj.vertex_groups),
+            "bounds_min": minimum,
+            "bounds_max": maximum,
+        })
+    exporter_version = list(Arma3ObjectBuilder.bl_info["version"])
 
 lods = []
 all_points = []
@@ -100,7 +163,7 @@ with open(__OUTPUT_JSON__, "w", encoding="utf-8") as handle:
         "lod_count": len(lods),
         "lods": sorted(lods, key=lambda item: (item["lod"], item["resolution"])),
         "blender_version": bpy.app.version_string,
-        "exporter_version": list(Arma3ObjectBuilder.bl_info["version"]),
+        "exporter_version": exporter_version,
     }, handle, indent=2)
 '''
 
