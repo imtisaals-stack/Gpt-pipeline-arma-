@@ -14,6 +14,7 @@ import bpy
 import bmesh
 import json
 import os
+import subprocess
 import sys
 import traceback
 from mathutils import Matrix, Vector
@@ -51,6 +52,18 @@ enable_result = bpy.ops.wm.addon_enable(module="ArmaToolbox")
 if 'FINISHED' not in enable_result:
     raise RuntimeError("Could not enable ArmAToolbox add-on: " + str(enable_result))
 import ArmaToolbox
+
+# ArmAToolbox's upstream operator ignores subprocess.call's return code.
+# Wrap that exact call so a failed O2Script process cannot be reported as success.
+o2script_returncodes = []
+def _checked_o2script_call(command, shell=True):
+    returncode = subprocess.call(command, shell=shell)
+    o2script_returncodes.append(returncode)
+    if returncode != 0:
+        raise RuntimeError("O2Script.exe returned exit code " + str(returncode))
+    return returncode
+
+ArmaToolbox.call = _checked_o2script_call
 
 addon_entry = bpy.context.user_preferences.addons.get("ArmaToolbox")
 if addon_entry is None:
@@ -142,6 +155,10 @@ if export_operator is None:
 export_result = export_operator(filepath=output_path, selectionOnly=False)
 if 'FINISHED' not in export_result:
     raise RuntimeError("ArmAToolbox P3D export operator did not finish: " + str(export_result))
+if not o2script_returncodes:
+    raise RuntimeError("ArmAToolbox export completed without invoking O2Script.exe.")
+if o2script_returncodes[-1] != 0:
+    raise RuntimeError("O2Script.exe failed with exit code " + str(o2script_returncodes[-1]))
 
 if not os.path.isfile(output_path) or os.path.getsize(output_path) < 8:
     raise RuntimeError("ArmAToolbox did not create a non-empty P3D output.")
