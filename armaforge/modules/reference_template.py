@@ -10,9 +10,22 @@ from pathlib import Path
 _REFERENCE_PARSE_SCRIPT = r'''
 import bpy
 import json
+import sys
+import traceback
 
 addon_zip = __ADDON_ZIP__
 reference_path = __REFERENCE_PATH__
+error_path = __ERROR_PATH__
+
+def _armaforge_reference_exception_hook(exc_type, exc_value, exc_tb):
+    try:
+        with open(error_path, "w") as diagnostic:
+            traceback.print_exception(exc_type, exc_value, exc_tb, file=diagnostic)
+    except Exception:
+        pass
+    sys.__excepthook__(exc_type, exc_value, exc_tb)
+
+sys.excepthook = _armaforge_reference_exception_hook
 
 # Blender 2.79b uses the legacy ArmAToolbox add-on. Modern A3OB
 # cannot be loaded in this runtime; use the legacy import operator instead.
@@ -25,7 +38,11 @@ if legacy_blender:
     if 'FINISHED' not in enable_result:
         raise RuntimeError("Could not enable legacy ArmAToolbox add-on: " + str(enable_result))
     import ArmaToolbox
-    import_result = bpy.ops.armatoolbox.import(filepath=reference_path, layeredLods=False)
+    # "import" is a Python keyword; resolve the legacy operator dynamically.
+    legacy_import = getattr(bpy.ops.armatoolbox, "import", None)
+    if legacy_import is None:
+        raise RuntimeError("ArmAToolbox import operator is not registered.")
+    import_result = legacy_import(filepath=reference_path, layeredLods=False)
     if 'FINISHED' not in import_result:
         raise RuntimeError("ArmAToolbox MLOD import did not finish: " + str(import_result))
     lods = []
@@ -161,11 +178,13 @@ def inspect_reference_mlod(blender_executable: str | Path,
 
     with tempfile.TemporaryDirectory(prefix="gpt_pipeline_reference_") as temp:
         output_json = Path(temp) / "reference_template.json"
+        error_log = Path(temp) / "reference_inspection_error.txt"
         script_path = Path(temp) / "inspect_reference.py"
         script = (_REFERENCE_PARSE_SCRIPT
                   .replace("__ADDON_ZIP__", json.dumps(str(addon.resolve())))
                   .replace("__REFERENCE_PATH__", json.dumps(str(reference.resolve())))
-                  .replace("__OUTPUT_JSON__", json.dumps(str(output_json.resolve()))))
+                  .replace("__OUTPUT_JSON__", json.dumps(str(output_json.resolve())))
+                  .replace("__ERROR_PATH__", json.dumps(str(error_log.resolve()))))
         script_path.write_text(script, encoding="utf-8")
         command = [str(blender), "--background", "--factory-startup", "-noaudio",
                    "--python-exit-code", "1", "--python", str(script_path)]
@@ -176,7 +195,11 @@ def inspect_reference_mlod(blender_executable: str | Path,
             raise TimeoutError(f"Reference MLOD inspection exceeded {timeout} seconds.") from exc
         except OSError as exc:
             raise RuntimeError(f"Could not start Blender for reference inspection: {exc}") from exc
-        diagnostics = ((completed.stderr or "") + "\n" + (completed.stdout or ""))[-8000:]
+        diagnostics = ((completed.stderr or "") + "\n" + (completed.stdout or ""))
+        if error_log.is_file():
+            diagnostics += "\nBlender Python traceback:\n" + error_log.read_text(
+                encoding="utf-8", errors="replace")
+        diagnostics = diagnostics[-12000:]
         if completed.returncode:
             raise RuntimeError(f"Reference MLOD inspection failed (exit {completed.returncode}):\n{diagnostics}")
         if not output_json.is_file():
