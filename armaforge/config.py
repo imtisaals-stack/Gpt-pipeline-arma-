@@ -26,6 +26,8 @@ class Settings:
     up_axis: str = "+Z"
     scale_factor: str = "1.0"
     p3d_addon_zip: str = ""
+    legacy_armatoolbox_zip: str = ""
+    o2script_executable: str = ""
     geometry_mass_kg: str = "1.0"
     fire_geometry_enabled: str = "false"
     shadow_volume_enabled: str = "false"
