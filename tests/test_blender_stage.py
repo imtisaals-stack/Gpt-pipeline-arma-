@@ -1,4 +1,5 @@
 import json
+import os
 import struct
 import subprocess
 from pathlib import Path
@@ -32,7 +33,10 @@ def _inputs(tmp_path):
 
 
 def test_script_quotes_paths_and_uses_safe_normal_transform(tmp_path):
-    model = tmp_path / 'model "quoted".obj'
+    # Windows forbids quotation marks in filenames (WinError 123), so use
+    # spaces there while retaining the embedded-quote regression case on POSIX.
+    filename = "model with spaces.obj" if os.name == "nt" else 'model "quoted".obj'
+    model = tmp_path / filename
     output = tmp_path / "mesh.meshraw"
     script = _make_script(model, output, 0.01)
     assert f"model_path = {json.dumps(str(model.resolve()))}" in script
