@@ -9,7 +9,7 @@ from threading import Event
 from armaforge.qt_compat import (
     QObject, QThread, Signal, QApplication, QFileDialog, QCheckBox, QComboBox,
     QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
-    QPlainTextEdit, QProgressBar, QPushButton, QTabWidget, QVBoxLayout, QWidget,
+    QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from armaforge.config import AXIS_OPTIONS, Settings
@@ -152,8 +152,19 @@ class MainWindow(QMainWindow):
         return page
 
     def _tools(self):
-        page, form = QWidget(), QFormLayout()
-        page.setLayout(form)
+        # The External Tools form is taller than many laptop displays. Keep it
+        # inside a resizable scroll area so every setting remains reachable.
+        page = QWidget()
+        page_layout = QVBoxLayout(page)
+        page_layout.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(1)  # Qt.ScrollBarAsNeeded
+        content = QWidget()
+        form = QFormLayout(content)
+        scroll.setWidget(content)
+        page_layout.addWidget(scroll)
+        self.tools_scroll_area = scroll
         self.blender_edit = QLineEdit(self.settings.blender_executable)
         browse_blender = QPushButton("Browse")
         browse_blender.clicked.connect(self._choose_blender)
@@ -286,7 +297,7 @@ class MainWindow(QMainWindow):
         reference_row = QHBoxLayout()
         reference_row.addWidget(self.reference_mlod_edit, 1)
         reference_row.addWidget(browse_reference)
-        form.addRow("Optional reference MLOD P3D", reference_row)
+        form.addRow("Reference template MLOD P3D", reference_row)
         self.reference_scaling_combo = QComboBox()
         self.reference_scaling_combo.addItem("Uniform — preserve proportions", "uniform")
         self.reference_scaling_combo.addItem("Exact XYZ — match each dimension", "exact_xyz")
@@ -294,7 +305,7 @@ class MainWindow(QMainWindow):
         self.reference_scaling_combo.setCurrentIndex(max(0, current_scaling_index))
         form.addRow("Reference scaling method", self.reference_scaling_combo)
         form.addRow(QLabel("Uniform scaling preserves proportions. Exact XYZ independently scales each axis to match the reference bounding box and may distort the model. Pivot alignment is applied in either mode. Only editable MLOD P3D is supported; ODOL is not editable."))
-        form.addRow(QLabel("Optional: selectively copy specialized LODs from the reference MLOD. Every option defaults OFF; copied LODs retain their original geometry and named selections."))
+        form.addRow(QLabel("Use an existing editable MLOD P3D as the reference template. You can preview model fit and selectively copy its specialized LODs; each copy option defaults OFF."))
         self.reference_lod_checks = {}
         reference_lod_options = [
             ("Geometry LOD (6)", "reference_copy_geometry"),
@@ -678,5 +689,5 @@ class MainWindow(QMainWindow):
 def main():
     app = QApplication(sys.argv)
     window = MainWindow()
-    window.show()
+    window.showMaximized()
     return app.exec()
